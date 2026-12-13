@@ -12,6 +12,14 @@ own editor surface is used automatically for the other built-in and custom
 syntax languages, and can be enabled for every language in Settings.
 Documents are currently limited to 1 MiB.
 
+## Folio Agent
+
+Folio ships a Cline-style AI coding agent (OpenAI-compatible or Anthropic
+APIs) that edits files and runs commands only with your approval. It needs
+`curl` at runtime and no extra build dependency. See `docs/AGENT.md`.
+
+![Folio Slate with the agent](docs/screenshots/agent-completed.png)
+
 ## Build on Ubuntu
 
 Normal SDL2 GUI:

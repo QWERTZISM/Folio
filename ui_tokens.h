@@ -36,7 +36,7 @@
 #define FOLIO_UI_RADIUS_SURFACE 0 /* bento flat: sections share one canvas */
 #define FOLIO_UI_EXPLORER_ROW_HEIGHT 28 /* Phase 4: reference row height. */
 #define FOLIO_UI_EXPLORER_INDENT 18
-#define FOLIO_UI_TAB_HEIGHT 52 /* Phase 4: reference tab strip height. */
+#define FOLIO_UI_TAB_HEIGHT 40 /* Slate: flat 40px tab strip (was 52 in the violet reference). */
 #define FOLIO_UI_MINIMAP_WIDTH 112 /* Phase 4: reference minimap width. */
 #define FOLIO_UI_BREAKPOINT_COMPACT 1180
 #define FOLIO_UI_BREAKPOINT_NARROW 920

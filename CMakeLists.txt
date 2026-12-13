@@ -72,6 +72,7 @@ set(FOLIO_CORE_SOURCES
   collab_crdt.c
   collab_wire.c
   collab_client.c
+  agent.c
 )
 add_library(folio-core STATIC ${FOLIO_CORE_SOURCES})
 folio_target_defaults(folio-core)
@@ -196,7 +197,7 @@ if(NOT FOLIO_CORE_ONLY)
     FetchContent_MakeAvailable(cui)
   endif()
 
-  add_executable(folio main.c terminal_ui.c advanced_ui.c)
+  add_executable(folio main.c terminal_ui.c advanced_ui.c agent_ui.c)
   folio_target_defaults(folio)
   if(FOLIO_ULTRALITE)
     target_compile_definitions(folio PRIVATE FOLIO_ULTRALITE=1)
@@ -264,6 +265,7 @@ if(BUILD_TESTING)
   folio_add_test(folio-helper-protocol-test tests/test_helper_protocol.c
                  helper_protocol)
   folio_add_test(folio-collab-test tests/test_collab.c collaboration)
+  folio_add_test(folio-agent-test tests/test_agent.c agent_core)
   folio_add_test(folio-fuzz-smoke-test tests/test_fuzz_smoke.c fuzz_smoke)
   folio_add_test(folio-accessibility-test tests/test_accessibility.c
                  accessibility_contrast)

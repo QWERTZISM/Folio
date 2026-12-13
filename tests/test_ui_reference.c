@@ -40,7 +40,7 @@ int main(void)
     assert(FOLIO_UI_RAIL_WIDTH == 52);
     assert(FOLIO_UI_RAIL_WIDTH_EXPANDED == 100);
     assert(FOLIO_UI_RAIL_ITEM_EXPANDED == 76);
-    assert(FOLIO_UI_TAB_HEIGHT == 52);
+    assert(FOLIO_UI_TAB_HEIGHT == 40); /* Slate tab strip */
     assert(FOLIO_UI_MINIMAP_WIDTH == 112);
     assert(FOLIO_UI_EXPLORER_ROW_HEIGHT == 28);
     assert(FOLIO_UI_EXPLORER_INDENT == 18);
@@ -57,7 +57,7 @@ int main(void)
     assert(FOLIO_TYPE_EDITOR_REF == 15);
 
     /* Folio Reference theme: 8th builtin, index 7. */
-    assert(FOLIO_THEME_BUILTIN_COUNT == 8);
+    assert(FOLIO_THEME_BUILTIN_COUNT == 9);
     Theme theme;
     theme_builtin(&theme, 7);
     assert(strcmp(theme.name, "Folio Reference") == 0);
@@ -96,6 +96,21 @@ int main(void)
     }
     assert(contrast(theme.c[TH_BG], theme.c[TH_ACCENT]) >= 3.0);
     assert(contrast(theme.c[TH_HEADER], theme.c[TH_FG]) >= 4.5);
+
+    /* Folio Slate: 9th builtin, index 8, default dark theme. */
+    {
+        Theme slate;
+        theme_builtin(&slate, FOLIO_THEME_DEFAULT_DARK);
+        assert(FOLIO_THEME_DEFAULT_DARK == 8);
+        assert(strcmp(slate.name, "Folio Slate") == 0 && slate.dark);
+        assert(slate.c[TH_ACCENT] == 0x2d8cff);
+        assert(slate.c[TH_HEADER] == slate.c[TH_RAIL]);
+        for (size_t s = 0; s < sizeof surfaces / sizeof *surfaces; s++)
+            for (size_t t = 0; t < sizeof texts / sizeof *texts; t++)
+                assert(contrast(slate.c[surfaces[s]], slate.c[texts[t]]) >= 4.5);
+        assert(contrast(slate.c[TH_BG], slate.c[TH_ACCENT]) >= 3.0);
+        assert(slate.syntax[SYN_KEYWORD] == 0xc678dd);
+    }
 
     /* Out-of-range builtin index still falls back to the first theme. */
     Theme fallback;
