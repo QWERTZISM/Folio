@@ -9,8 +9,8 @@
  * constants were removed. */
 #define FOLIO_UI_HEADER_HEIGHT 64
 #define FOLIO_UI_STATUS_HEIGHT 41
-#define FOLIO_UI_RAIL_WIDTH_EXPANDED 100
-#define FOLIO_UI_RAIL_ITEM_EXPANDED 76
+#define FOLIO_UI_RAIL_WIDTH_EXPANDED 88 /* Slate: labelled rail (default) */
+#define FOLIO_UI_RAIL_ITEM_EXPANDED 68
 #define FOLIO_UI_AI_WIDTH 485
 #define FOLIO_UI_AI_HEIGHT 119
 #define FOLIO_UI_AI_RIGHT_OFFSET 18

@@ -38,8 +38,8 @@ int main(void)
     assert(FOLIO_UI_HEADER_HEIGHT == 64);
     assert(FOLIO_UI_STATUS_HEIGHT == 41);
     assert(FOLIO_UI_RAIL_WIDTH == 52);
-    assert(FOLIO_UI_RAIL_WIDTH_EXPANDED == 100);
-    assert(FOLIO_UI_RAIL_ITEM_EXPANDED == 76);
+    assert(FOLIO_UI_RAIL_WIDTH_EXPANDED == 88); /* Slate labelled rail */
+    assert(FOLIO_UI_RAIL_ITEM_EXPANDED == 68);
     assert(FOLIO_UI_TAB_HEIGHT == 40); /* Slate tab strip */
     assert(FOLIO_UI_MINIMAP_WIDTH == 112);
     assert(FOLIO_UI_EXPLORER_ROW_HEIGHT == 28);
