@@ -6,9 +6,8 @@
   colours for the advanced editor. All text roles pass WCAG AA 4.5:1.
 - Header keeps the full menu bar and the command search; the F-06 mark sits
   on a black rounded-square badge; new **AI Agent** button on the right.
-- Activity rail: labelled (Explorer, Search, Source Control, Extensions, Run,
-  AI Agent, Settings) with a rounded selection tile and a blue edge bar;
-  icon-only mode stays available in Settings.
+- Activity rail: icons only (default) with a rounded selection tile and a
+  blue edge bar; labels under icons remain an option in Settings.
 - Explorer gets an "Explorer" title and keeps its existing toolbar (new file, new folder, open, refresh,
   more). Rows: chevron icons, open/closed folder glyphs, no indent guides,
   blue-tinted selection.

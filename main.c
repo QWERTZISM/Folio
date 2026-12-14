@@ -62,7 +62,7 @@ static void import_custom_language(const char *path);
 /* gpu_render: off by default. CPU rendering keeps the GL driver (Mesa,
  * LLVM, vendor blobs) out of the process, which is most of Folio's RAM. */
 static bool gpu_render=false;
-static bool show_open_editors=false, show_filter=false,advanced_mode=false,sidebar_right=false,rail_expanded=true,reduced_motion=false,density_compact=false;
+static bool show_open_editors=false, show_filter=false,advanced_mode=false,sidebar_right=false,rail_expanded=false,reduced_motion=false,density_compact=false;
 static AdvView *adv_views[MAX];
 static int indent=2;
 static Job job;
@@ -1383,7 +1383,7 @@ typedef struct {const char *icon;const char *label;bool selected;float *hover;bo
 static void paint_rail(cui_ctx*ui,cui_rect r,void *user){RailPaint *p=user;float h=*p->hover;
  /* Slate rail: no tile behind the active icon, just a blue edge marker
   * and a brighter glyph; hover is a faint wash that clears on leave. */
- if(p->selected){if(rail_expanded)cui_draw_rect(ui,(cui_rect){r.x+8,r.y+2,r.w-16,r.h-4},CUI_CORNERS(10),CUI_RGB(theme.c[TH_ACTIVE]));cui_draw_rect(ui,(cui_rect){r.x,r.y+r.h*0.2f,3,r.h*0.6f},CUI_CORNERS(2),CUI_COLOR_ACCENT);}
+ if(p->selected){if(rail_expanded)cui_draw_rect(ui,(cui_rect){r.x+8,r.y+2,r.w-16,r.h-4},CUI_CORNERS(10),CUI_RGB(theme.c[TH_ACTIVE]));else cui_draw_rect(ui,(cui_rect){r.x+(r.w-40)/2,r.y+(r.h-40)/2,40,40},CUI_CORNERS(10),CUI_RGB(theme.c[TH_ACTIVE]));cui_draw_rect(ui,(cui_rect){r.x,r.y+r.h*0.2f,3,r.h*0.6f},CUI_CORNERS(2),CUI_COLOR_ACCENT);}
  else if(*p->hot)cui_draw_rect(ui,(cui_rect){r.x+6,r.y,r.w-12,r.h},CUI_CORNERS(6),CUI_COLOR_HOVER);
  if(rail_expanded){cui_rect icon_rect={r.x,r.y+10,r.w,28};cui_draw_icon(ui,p->icon,icon_rect,(float)icon_size,(p->selected||h>0.5f)?CUI_COLOR_FOREGROUND:CUI_COLOR_TEXT_SECONDARY);cui_text_metrics m=cui_measure_text(ui,CUI_FONT_BODY,11,p->label,-1);float lx=r.x+(r.w-m.width)/2;if(lx<r.x+2)lx=r.x+2;cui_draw_text(ui,CUI_FONT_BODY,11,(cui_vec2){lx,r.y+r.h-20},(p->selected||h>0.5f)?CUI_COLOR_FOREGROUND:CUI_COLOR_TEXT_SECONDARY,p->label,-1);return;}cui_rect icon_rect={r.x,r.y+(r.h-30)/2,r.w,30};cui_draw_icon(ui,p->icon,icon_rect,(float)icon_size*(1.0f+0.08f*h),(p->selected||h>0.5f)?CUI_COLOR_FOREGROUND:CUI_COLOR_TEXT_SECONDARY);
 
