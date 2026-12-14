@@ -291,7 +291,6 @@ static void status(const char *s){snprintf(a.msg,sizeof a.msg,"%s",s);}
 static bool contains_ci(const char *text,const char *query){size_t n=strlen(query);if(!n)return true;for(;*text;text++){size_t i=0;while(i<n&&text[i]&&tolower((unsigned char)text[i])==tolower((unsigned char)query[i]))i++;if(i==n)return true;}return false;}
 
 static Doc *current(void){return a.n?&a.d[a.active]:NULL;}
-static void number_setting(cui_ctx*ui,const char*label,int *n,int lo,int hi);
 /* Editor selection state, shared with collaboration presence. */
 static int editor_selection_doc;
 static size_t editor_selection_start, editor_selection_end;
@@ -1393,8 +1392,328 @@ static bool rail_icon(cui_ctx*ui,const char *id,const char *icon,const char *tip
  bool *hot=cui_state(ui,cui_make_id(ui,"hover-hot"),sizeof(bool));RailPaint p={icon,tip,selected,h,hot};cui_canvas_opts o={.focusable=true};cui_canvas_result r=cui_canvas_ex(ui,id,CUI_FILL,CUI_PX(rail_expanded?FOLIO_UI_RAIL_ITEM_EXPANDED:FOLIO_UI_RAIL_ITEM_HEIGHT),paint_rail,&p,sizeof p,&o);
  *hot=r.hovered;float v=cui_animate(ui,anim_id,r.hovered?1.0f:0.0f);*h=r.hovered?v:0.0f;cui_tooltip(ui,tip);cui_pop_id(ui);return r.clicked;
 }
-static void number_setting(cui_ctx*ui,const char*label,int *n,int lo,int hi){cui_push_id(ui,label);cui_row(ui,.gap=8){cui_text(ui,label,.width=CUI_FILL);if(cui_button(ui,"-",.size=CUI_SIZE_SM)&&*n>lo)(*n)--;cui_textf(ui,"%d",*n);if(cui_button(ui,"+",.size=CUI_SIZE_SM)&&*n<hi)(*n)++;}cui_pop_id(ui);}
-static void settings_workspace(cui_ctx*ui){static int category;static char settings_query[64]; cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.pad=responsive_tiny()?10:16,.gap=responsive_tiny()?8:12,.bg=CUI_COLOR_SURFACE_MUTED,){cui_row(ui,.gap=8){cui_heading(ui,"Settings",2);cui_search(ui,"settings-query",settings_query,sizeof settings_query,.placeholder="Search settings",.width=CUI_PX(responsive_tiny()?150:responsive_narrow()?220:320));cui_spacer(ui);if(cui_button(ui,"Done",.icon=CUI_ICON_CHECK,.variant=CUI_BUTTON_PRIMARY)){settings_save();keys_save();settings_open=false;}}cui_row(ui,.height=CUI_FILL,.gap=responsive_tiny()?8:16){cui_column(ui,.width=CUI_PX(responsive_tiny()?118:responsive_narrow()?164:220),.bg=CUI_COLOR_SURFACE_MUTED,.pad=responsive_tiny()?6:12,.gap=6){if((!settings_query[0]||strstr("Appearance",settings_query))&&cui_button(ui,"Appearance",.icon=CUI_ICON_PALETTE,.width=CUI_FILL))category=0;if((!settings_query[0]||strstr("Fonts",settings_query))&&cui_button(ui,"Fonts",.icon=CUI_ICON_TYPE,.width=CUI_FILL))category=1;if((!settings_query[0]||strstr("Editor",settings_query))&&cui_button(ui,"Editor",.icon=CUI_ICON_CODE,.width=CUI_FILL))category=2;if((!settings_query[0]||strstr("Keyboard shortcuts",settings_query))&&cui_button(ui,"Keyboard shortcuts",.icon=CUI_ICON_KEYBOARD,.width=CUI_FILL))category=3;}cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=8,.pad=12){cui_scroll(ui,.id="settings-scroll",.gap=10){if(category==0){cui_heading(ui,"Appearance",3);for(int i=0;i<FOLIO_THEME_BUILTIN_COUNT;i++){Theme t;theme_builtin(&t,i);if(cui_list_item(ui,t.name,.selected=!strcmp(t.name,theme.name)))choose_theme(ui,i);}if(cui_button(ui,"Import / export theme",.icon=CUI_ICON_PALETTE))theme_open=true;if(cui_button(ui,"Import file icon theme",.icon=CUI_ICON_FOLDER))icons_picker=true;cui_checkbox(ui,"Sidebar on right",&sidebar_right);cui_checkbox(ui,"Expanded activity rail (labels)",&rail_expanded);cui_checkbox(ui,"Reduce motion",&reduced_motion);cui_checkbox(ui,"GPU rendering (smoother on 4K, about 40 MB more RAM; restart Folio)",&gpu_render);if(cui_button(ui,density_compact?"Density: Compact (0.8x)":"Density: Reference"))density_compact=!density_compact;}else if(category==1){cui_heading(ui,"Font sizes",3);int ed=(int)font_size;number_setting(ui,"Activity icon size",&icon_size,16,40);number_setting(ui,"Interface font size",&ui_size,10,20);number_setting(ui,"Editor font size",&ed,9,32);font_size=ed;number_setting(ui,"Terminal font size",&terminal_size,9,28);}else if(category==2){cui_heading(ui,"Editor",3);cui_checkbox(ui,"Advanced editor",&advanced_mode);cui_checkbox(ui,"Show minimap",&minimap);if(cui_button(ui,indent==4?"Indent: 4 spaces":"Indent: 2 spaces"))indent=indent==4?2:4;cui_heading(ui,"Syntax languages",3);cui_textf(ui,"%d languages available (%d custom)",syntax_language_count()-1,syntax_custom_language_count());cui_secondary(ui,"Unknown code files use Generic highlighting. Add a language with a JSON definition; custom definitions override built-in extensions.");if(cui_button(ui,"Import custom language",.icon=CUI_ICON_DOWNLOAD))language_picker=true;if(cui_button(ui,"Create custom language",.icon=CUI_ICON_PLUS))create_custom_language();if(cui_button(ui,"Reload custom languages",.icon=CUI_ICON_REFRESH_CW))reload_custom_languages(true);}else if(category==3){cui_heading(ui,"Keyboard shortcuts",3);cui_secondary(ui,a.msg);cui_secondary(ui,"Select a shortcut and press a new combination. Use a modifier or function key. Duplicate combinations are rejected.");for(size_t i=0;i<BIND_COUNT;i++){cui_push_id_int(ui,(int)i);cui_row(ui,.gap=8){cui_text(ui,bindings[i].label,.width=CUI_FILL);cui_key_combo old=bindings[i].combo;if(cui_shortcut_recorder(ui,"binding",&bindings[i].combo,.width=CUI_PX(responsive_tiny()?132:180))){bool conflict=bindings[i].combo.key<=0||bindings[i].combo.key>=CUI_KEY_COUNT||(!bindings[i].combo.mods&&(bindings[i].combo.key<CUI_KEY_F1||bindings[i].combo.key>CUI_KEY_F12));for(size_t j=0;j<BIND_COUNT;j++)if(i!=j&&bindings[j].combo.key==bindings[i].combo.key&&bindings[j].combo.mods==bindings[i].combo.mods)conflict=true;if(conflict){bindings[i].combo=old;status("Invalid or duplicate shortcut");}else keys_save();}}cui_pop_id(ui);}if(cui_button(ui,"Reset shortcuts",.icon=CUI_ICON_REFRESH_CW)){for(size_t i=0;i<BIND_COUNT;i++)bindings[i].combo=defaults[i];keys_save();}}}}}}}
+
+/* ---- Settings workspace ------------------------------------------------
+ * Layout: a header (title, search, Done), a category list on the left and
+ * a centred column of section cards. Each row is a label with a one-line
+ * description on the left and its control on the right. Search filters
+ * rows across every category. Nothing here runs unless Settings is open,
+ * and nothing animates, so it adds no idle work. */
+enum { SET_APPEARANCE, SET_WORKBENCH, SET_EDITOR, SET_LANGUAGES, SET_KEYBOARD, SET_AGENT, SET_PERFORMANCE, SET_COUNT };
+static const char *const set_names[SET_COUNT]={"Appearance","Workbench","Editor","Languages","Keyboard","AI Agent","Performance"};
+static const char *set_icons[SET_COUNT];
+static char settings_query[64];
+static int settings_category;
+static bool set_gpu_start, set_gpu_start_known;
+static double set_rss_mib=-1;
+static int set_rows; /* rows drawn in the current card, for separators */
+
+static bool set_ci_contains(const char *hay,const char *needle){
+    if(!needle||!needle[0])return true;
+    if(!hay)return false;
+    size_t n=strlen(needle);
+    for(const char *p=hay;*p;p++){
+        size_t i=0;
+        while(i<n&&p[i]&&tolower((unsigned char)p[i])==tolower((unsigned char)needle[i]))i++;
+        if(i==n)return true;
+    }
+    return false;
+}
+static bool set_match(const char *label,const char *desc){
+    return !settings_query[0]||set_ci_contains(label,settings_query)||set_ci_contains(desc,settings_query);
+}
+/* A category's section is drawn when it is the open category, or when a
+ * search is active and one of its keywords matches. */
+static bool set_show(int category,const char *keywords){
+    if(settings_query[0])return set_ci_contains(keywords,settings_query);
+    return settings_category==category;
+}
+static void set_rss_refresh(void){
+    FILE *f=fopen("/proc/self/statm","r");long pages=0,resident=0;
+    if(f){if(fscanf(f,"%ld %ld",&pages,&resident)!=2)resident=0;fclose(f);}
+    set_rss_mib=resident>0?(double)resident*(double)sysconf(_SC_PAGESIZE)/(1024.0*1024.0):-1;
+}
+static void set_section_header(cui_ctx *ui,const char *icon,const char *title,const char *desc){
+    cui_row(ui,.pad_x=18,.pad_top=16,.pad_bottom=12,.gap=12,.align=CUI_ALIGN_CENTER){
+        cui_box(ui,.width=CUI_PX(32),.height=CUI_PX(32),.radius=8,.bg=CUI_COLOR_ACCENT_SUBTLE,.align=CUI_ALIGN_CENTER,.justify=CUI_JUSTIFY_CENTER){
+            cui_text(ui,icon,.font=CUI_FONT_ICONS,.size=16,.color=CUI_COLOR_ACCENT,.align=CUI_TEXT_CENTER);
+        }
+        cui_column(ui,.width=CUI_FILL,.gap=2){
+            cui_text(ui,title,.font=CUI_FONT_MEDIUM,.size=FOLIO_TYPE_TITLE,.nowrap=true);
+            if(desc)cui_text(ui,desc,.size=FOLIO_TYPE_CAPTION+1,.color=CUI_COLOR_TEXT_SECONDARY);
+        }
+    }
+    set_rows=0;
+}
+/* Opens a row: separator, then label + description. The caller draws the
+ * control and closes the row with set_row_end(). */
+static void set_row_begin(cui_ctx *ui,const char *label,const char *desc){
+    cui_push_id(ui,label);
+    cui_separator(ui);
+    set_rows++;
+    cui_row_begin(ui,&(cui_box){.pad_x=18,.pad_y=12,.gap=16,.align=CUI_ALIGN_CENTER});
+    cui_column(ui,.width=CUI_FILL,.gap=3){
+        cui_text(ui,label,.font=CUI_FONT_MEDIUM);
+        if(desc&&!responsive_tiny())cui_text(ui,desc,.size=FOLIO_TYPE_CAPTION+1,.color=CUI_COLOR_TEXT_SECONDARY);
+    }
+}
+static void set_row_end(cui_ctx *ui){cui_box_end(ui);cui_pop_id(ui);}
+static bool set_switch(cui_ctx *ui,const char *label,const char *desc,bool *v){
+    if(!set_match(label,desc))return false;
+    set_row_begin(ui,label,desc);bool changed=cui_switch(ui,"",v);set_row_end(ui);
+    if(changed)settings_save();
+    return changed;
+}
+static bool set_stepper(cui_ctx *ui,const char *label,const char *desc,int *n,int lo,int hi,const char *unit){
+    if(!set_match(label,desc))return false;
+    int before=*n;
+    set_row_begin(ui,label,desc);
+    cui_row(ui,.gap=4,.align=CUI_ALIGN_CENTER,.pad=3,.radius=8,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.bg=CUI_COLOR_SURFACE_MUTED){
+        if(cui_icon_button(ui,CUI_ICON_MINUS,.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST,.tooltip="Smaller",.disabled=*n<=lo)&&*n>lo)(*n)--;
+        char value[32];snprintf(value,sizeof value,"%d%s",*n,unit?unit:"");
+        cui_text(ui,value,.font=CUI_FONT_MEDIUM,.tabular=true,.align=CUI_TEXT_CENTER,.width=CUI_PX(46),.nowrap=true);
+        if(cui_icon_button(ui,CUI_ICON_PLUS,.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST,.tooltip="Larger",.disabled=*n>=hi)&&*n<hi)(*n)++;
+    }
+    set_row_end(ui);
+    if(*n!=before)settings_save();
+    return *n!=before;
+}
+static bool set_choice(cui_ctx *ui,const char *label,const char *desc,const char *const *items,int count,int *index){
+    if(!set_match(label,desc))return false;
+    set_row_begin(ui,label,desc);bool changed=cui_segmented(ui,label,items,count,index,.size=CUI_SIZE_SM);set_row_end(ui);
+    return changed;
+}
+static bool set_action(cui_ctx *ui,const char *label,const char *desc,const char *button,const char *icon,bool primary){
+    if(!set_match(label,desc))return false;
+    set_row_begin(ui,label,desc);
+    bool hit=cui_button(ui,button,.icon=icon,.size=CUI_SIZE_SM,.variant=primary?CUI_BUTTON_PRIMARY:CUI_BUTTON_SECONDARY);
+    set_row_end(ui);
+    return hit;
+}
+static void set_info(cui_ctx *ui,const char *label,const char *desc,const char *value){
+    if(!set_match(label,desc))return;
+    set_row_begin(ui,label,desc);
+    cui_text(ui,value,.font=CUI_FONT_MONO,.size=FOLIO_TYPE_CAPTION+1,.color=CUI_COLOR_TEXT_SECONDARY,.nowrap=true);
+    set_row_end(ui);
+}
+/* Theme tile: a miniature of the window in the theme's own colours. */
+static void set_theme_grid(cui_ctx *ui){
+    cui_box(ui,.dir=CUI_GRID,.min_column_width=responsive_tiny()?120:150,.gap=10,.pad_x=18,.pad_bottom=16){
+        for(int i=0;i<FOLIO_THEME_BUILTIN_COUNT;i++){
+            Theme t;theme_builtin(&t,i);
+            bool selected=!strcmp(t.name,theme.name);
+            cui_push_id_int(ui,i);
+            bool clicked=cui_card_begin(ui,&(cui_card_opts){.hoverable=true,.selected=selected,.pad=8,.gap=8});
+            {
+                /* Window miniature: header, rail, sidebar, editor lines. */
+                cui_column(ui,.height=CUI_PX(64),.radius=6,.clip=true,.bg=CUI_RGB(t.c[TH_BG]),.border=1,.border_color=CUI_RGB(t.c[TH_BORDER])){
+                    cui_box(ui,.height=CUI_PX(10),.bg=CUI_RGB(t.c[TH_HEADER])){}
+                    cui_row(ui,.height=CUI_FILL){
+                        cui_box(ui,.width=CUI_PX(10),.bg=CUI_RGB(t.c[TH_RAIL])){}
+                        cui_column(ui,.width=CUI_PX(34),.bg=CUI_RGB(t.c[TH_SIDE]),.pad=5,.gap=4){
+                            cui_box(ui,.height=CUI_PX(3),.width=CUI_PX(20),.radius=2,.bg=CUI_RGB(t.c[TH_MUTED])){}
+                            cui_box(ui,.height=CUI_PX(3),.width=CUI_PX(14),.radius=2,.bg=CUI_RGB(t.c[TH_MUTED])){}
+                            cui_box(ui,.height=CUI_PX(3),.width=CUI_PX(22),.radius=2,.bg=CUI_RGB(t.c[TH_ACCENT])){}
+                        }
+                        cui_column(ui,.width=CUI_FILL,.pad=6,.gap=4){
+                            cui_box(ui,.height=CUI_PX(3),.width=CUI_PX(34),.radius=2,.bg=CUI_RGB(t.syntax[SYN_KEYWORD])){}
+                            cui_box(ui,.height=CUI_PX(3),.width=CUI_PX(48),.radius=2,.bg=CUI_RGB(t.c[TH_FG])){}
+                            cui_box(ui,.height=CUI_PX(3),.width=CUI_PX(26),.radius=2,.bg=CUI_RGB(t.syntax[SYN_STRING])){}
+                            cui_box(ui,.height=CUI_PX(3),.width=CUI_PX(40),.radius=2,.bg=CUI_RGB(t.c[TH_SECONDARY])){}
+                        }
+                    }
+                    cui_box(ui,.height=CUI_PX(5),.bg=CUI_RGB(t.c[TH_STATUS])){}
+                }
+                cui_row(ui,.gap=6,.align=CUI_ALIGN_CENTER){
+                    cui_text(ui,t.name,.font=selected?CUI_FONT_MEDIUM:CUI_FONT_BODY,.size=FOLIO_TYPE_CAPTION+1,.nowrap=true,.width=CUI_FILL);
+                    if(selected)cui_text(ui,CUI_ICON_CHECK,.font=CUI_FONT_ICONS,.size=13,.color=CUI_COLOR_ACCENT);
+                    else cui_text(ui,t.dark?CUI_ICON_MOON:CUI_ICON_SUN,.font=CUI_FONT_ICONS,.size=12,.color=CUI_COLOR_TEXT_MUTED);
+                }
+            }
+            cui_card_end(ui);
+            cui_pop_id(ui);
+            if(clicked&&!selected)choose_theme(ui,i);
+        }
+    }
+}
+static void set_close(void){settings_save();keys_save();settings_open=false;}
+static void settings_workspace(cui_ctx*ui){
+    if(!set_icons[0]){
+        set_icons[SET_APPEARANCE]=CUI_ICON_PALETTE;set_icons[SET_WORKBENCH]=CUI_ICON_LAYOUT_DASHBOARD;
+        set_icons[SET_EDITOR]=CUI_ICON_CODE;set_icons[SET_LANGUAGES]=CUI_ICON_TYPE;
+        set_icons[SET_KEYBOARD]=CUI_ICON_KEYBOARD;set_icons[SET_AGENT]=CUI_ICON_SPARKLES;
+        set_icons[SET_PERFORMANCE]=CUI_ICON_CPU;
+    }
+    if(!set_gpu_start_known){set_gpu_start=gpu_render;set_gpu_start_known=true;}
+    bool tiny=responsive_tiny(),narrow=responsive_narrow();
+    cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=0,.bg=CUI_COLOR_BACKGROUND){
+        /* Header */
+        cui_row(ui,.pad_x=tiny?12:24,.pad_y=tiny?10:14,.gap=12,.align=CUI_ALIGN_CENTER){
+            cui_column(ui,.gap=2){
+                cui_text(ui,"Settings",.font=CUI_FONT_MEDIUM,.size=20,.nowrap=true);
+                if(!narrow)cui_text(ui,"Changes apply right away and are saved to ~/.folio-settings",.size=FOLIO_TYPE_CAPTION+1,.color=CUI_COLOR_TEXT_SECONDARY,.nowrap=true);
+            }
+            cui_spacer(ui);
+            cui_search(ui,"settings-query",settings_query,sizeof settings_query,.placeholder="Search settings",.width=CUI_PX(tiny?140:narrow?200:300));
+            if(cui_button(ui,tiny?"":"Done",.icon=CUI_ICON_CHECK,.variant=CUI_BUTTON_PRIMARY,.tooltip="Save and close settings"))set_close();
+        }
+        cui_separator(ui);
+        cui_row(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=0){
+            /* Category list */
+            cui_column(ui,.width=CUI_PX(tiny?52:narrow?168:220),.height=CUI_FILL,.pad=tiny?6:12,.gap=2,.bg=CUI_COLOR_SURFACE_MUTED){
+                if(!tiny)cui_text(ui,"PREFERENCES",.font=CUI_FONT_MEDIUM,.size=FOLIO_TYPE_CAPTION,.color=CUI_COLOR_TEXT_MUTED);
+                if(!tiny)cui_gap(ui,6);
+                for(int i=0;i<SET_COUNT;i++){
+                    bool sel=!settings_query[0]&&settings_category==i;
+                    cui_push_id_int(ui,i);
+                    if(tiny){if(cui_icon_button(ui,set_icons[i],.tooltip=set_names[i],.variant=sel?CUI_BUTTON_SECONDARY:CUI_BUTTON_GHOST,.selected=sel)){settings_category=i;settings_query[0]=0;}}
+                    else if(cui_nav_item(ui,set_names[i],.icon=set_icons[i],.selected=sel,.group="settings-nav")){settings_category=i;settings_query[0]=0;if(i==SET_PERFORMANCE)set_rss_refresh();}
+                    cui_pop_id(ui);
+                }
+                cui_spacer(ui);
+                if(!tiny){
+                    cui_separator(ui);
+                    cui_text(ui,"Folio 2.5.4",.size=FOLIO_TYPE_CAPTION,.color=CUI_COLOR_TEXT_MUTED);
+                }
+            }
+            cui_separator(ui);
+            /* Content */
+            cui_scroll(ui,.id="settings-scroll",.width=CUI_FILL,.height=CUI_FILL){
+                cui_column(ui,.width=CUI_FILL,.max_width=820,.pad_x=tiny?10:28,.pad_y=tiny?12:22,.gap=16){
+                    if(!settings_query[0]){
+                        cui_column(ui,.gap=4){
+                            cui_text(ui,set_names[settings_category],.font=CUI_FONT_MEDIUM,.size=22);
+                            static const char *const blurbs[SET_COUNT]={
+                                "Colour theme, file icons and interface text size.",
+                                "Layout of the activity rail, sidebar and panels.",
+                                "How the editor looks and behaves while you type.",
+                                "Syntax highlighting definitions, built-in and custom.",
+                                "Rebind any command. Click a shortcut, then press the new keys.",
+                                "Optional external model. Edits and commands always ask unless you allow them here.",
+                                "Rendering and memory. Folio idles at zero CPU with no background redraws."};
+                            cui_text(ui,blurbs[settings_category],.color=CUI_COLOR_TEXT_SECONDARY);
+                        }
+                    }
+                    bool any=false;
+                    /* Appearance */
+                    if(set_show(SET_APPEARANCE,"Appearance colour color theme dark light slate import export icon")){
+                        any=true;
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            set_section_header(ui,CUI_ICON_PALETTE,"Colour theme","Pick a built-in theme. The window updates instantly.");
+                            set_theme_grid(ui);
+                            if(set_action(ui,"Custom theme","Import a VS Code-style JSON theme, or export the current one.","Import / export",CUI_ICON_DOWNLOAD,false))theme_open=true;
+                            if(set_action(ui,"File icon theme","Replace the Explorer's file icons with an icon theme folder.","Import icons",CUI_ICON_FOLDER,false))icons_picker=true;
+                        }
+                    }
+                    if(set_show(SET_APPEARANCE,"Appearance text font size interface terminal icon")){
+                        any=true;
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            set_section_header(ui,CUI_ICON_TYPE,"Text size",NULL);
+                            set_stepper(ui,"Interface font size","Menus, sidebar, tabs and dialogs.",&ui_size,10,20," pt");
+                            int ed=(int)font_size;if(set_stepper(ui,"Editor font size","Code in the editor and split views.",&ed,9,32," pt"))font_size=ed;
+                            set_stepper(ui,"Terminal font size","Integrated terminal and task output.",&terminal_size,9,28," pt");
+                            set_stepper(ui,"Activity icon size","Icons in the activity rail.",&icon_size,16,40," px");
+                        }
+                    }
+                    /* Workbench */
+                    if(set_show(SET_WORKBENCH,"Workbench layout sidebar right rail labels density compact motion animation")){
+                        any=true;
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            set_section_header(ui,CUI_ICON_PANEL_LEFT,"Layout",NULL);
+                            set_switch(ui,"Sidebar on the right","Move the Explorer to the right edge of the window.",&sidebar_right);
+                            set_switch(ui,"Rail labels","Show names under the activity rail icons.",&rail_expanded);
+                            static const char *const dens[]={"Reference","Compact"};int d=density_compact?1:0;
+                            if(set_choice(ui,"Density","Compact shrinks spacing to 0.8x for small screens.",dens,2,&d)){density_compact=d==1;settings_save();}
+                            set_switch(ui,"Reduce motion","Turn off sliding highlights and other transitions.",&reduced_motion);
+                        }
+                    }
+                    /* Editor */
+                    if(set_show(SET_EDITOR,"Editor advanced minimap overview indent spaces tab")){
+                        any=true;
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            set_section_header(ui,CUI_ICON_CODE,"Editing",NULL);
+                            set_switch(ui,"Advanced editor","Multi-cursor, folding and large-file editing engine.",&advanced_mode);
+                            set_switch(ui,"Overview ruler","Minimap of the document beside the scrollbar.",&minimap);
+                            static const char *const ind[]={"2 spaces","4 spaces"};int k=indent==4?1:0;
+                            if(set_choice(ui,"Indentation","Spaces inserted for Tab and auto-indent.",ind,2,&k)){indent=k?4:2;settings_save();}
+                        }
+                    }
+                    /* Languages */
+                    if(set_show(SET_LANGUAGES,"Languages syntax highlighting custom import create reload json")){
+                        any=true;
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            char sub[96];snprintf(sub,sizeof sub,"%d languages available, %d custom",syntax_language_count()-1,syntax_custom_language_count());
+                            set_section_header(ui,CUI_ICON_TYPE,"Syntax languages",sub);
+                            if(set_action(ui,"Import language","Add a JSON definition. Custom definitions override built-in extensions.","Import",CUI_ICON_DOWNLOAD,false))language_picker=true;
+                            if(set_action(ui,"Create language","Start a new definition from a template in the editor.","Create",CUI_ICON_PLUS,false))create_custom_language();
+                            if(set_action(ui,"Reload languages","Re-read custom definitions from disk.","Reload",CUI_ICON_REFRESH_CW,false))reload_custom_languages(true);
+                        }
+                    }
+                    /* Keyboard */
+                    if(set_show(SET_KEYBOARD,"Keyboard shortcuts keys bindings reset")){
+                        any=true;
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            set_section_header(ui,CUI_ICON_KEYBOARD,"Keyboard shortcuts","Use a modifier or a function key. Duplicates are rejected.");
+                            for(size_t i=0;i<BIND_COUNT;i++){
+                                if(settings_query[0]&&!set_ci_contains(bindings[i].label,settings_query)&&!set_ci_contains("Keyboard shortcuts keys bindings",settings_query))continue;
+                                cui_push_id_int(ui,(int)i);
+                                set_row_begin(ui,bindings[i].label,NULL);
+                                cui_key_combo old=bindings[i].combo;
+                                if(cui_shortcut_recorder(ui,"binding",&bindings[i].combo,.width=CUI_PX(tiny?132:180))){
+                                    bool conflict=bindings[i].combo.key<=0||bindings[i].combo.key>=CUI_KEY_COUNT||(!bindings[i].combo.mods&&(bindings[i].combo.key<CUI_KEY_F1||bindings[i].combo.key>CUI_KEY_F12));
+                                    for(size_t j=0;j<BIND_COUNT;j++)if(i!=j&&bindings[j].combo.key==bindings[i].combo.key&&bindings[j].combo.mods==bindings[i].combo.mods)conflict=true;
+                                    if(conflict){bindings[i].combo=old;status("Invalid or duplicate shortcut");}else keys_save();
+                                }
+                                set_row_end(ui);
+                                cui_pop_id(ui);
+                            }
+                            if(set_action(ui,"Reset shortcuts","Restore every binding to its default.","Reset all",CUI_ICON_ROTATE_CCW,false)){for(size_t i=0;i<BIND_COUNT;i++)bindings[i].combo=defaults[i];keys_save();}
+                        }
+                    }
+                    /* AI Agent */
+                    if(set_show(SET_AGENT,"AI Agent model provider endpoint key approve auto commands edits read openai anthropic")){
+                        any=true;
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            set_section_header(ui,CUI_ICON_SPARKLES,"Model","Folio talks to the model only when you send a message.");
+                            set_info(ui,"Provider",NULL,agent.config.provider==AGENT_PROVIDER_ANTHROPIC?"Anthropic":"OpenAI-compatible");
+                            set_info(ui,"Model",NULL,agent.config.model[0]?agent.config.model:"Not set");
+                            if(!tiny)set_info(ui,"Endpoint",NULL,agent.config.base_url[0]?agent.config.base_url:"Default");
+                            set_info(ui,"API key",NULL,agent.config.api_key[0]?"Saved (hidden)":"Not set");
+                            if(set_action(ui,"Provider, model and key","Change where requests go and which key is used.","Configure",CUI_ICON_SLIDERS_HORIZONTAL,true))agent_settings_open=true;
+                        }
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            set_section_header(ui,CUI_ICON_CHECK,"Approvals","Anything not allowed here asks you first, with a diff or the exact command.");
+                            bool changed=false;
+                            changed|=set_switch(ui,"Read files without asking","Reading, listing and searching inside the open folder.",&agent.config.auto_read);
+                            changed|=set_switch(ui,"Apply edits without asking","Writing and replacing file contents.",&agent.config.auto_edit);
+                            changed|=set_switch(ui,"Run commands without asking","Shell commands in the workspace. Leave off unless you trust the model.",&agent.config.auto_command);
+                            if(changed&&agent.config_path[0]&&agent_config_save(&agent.config,agent.config_path))status("Could not save agent settings");
+                        }
+                    }
+                    /* Performance */
+                    if(set_show(SET_PERFORMANCE,"Performance gpu rendering memory ram renderer cpu restart")){
+                        any=true;
+                        if(set_rss_mib<0)set_rss_refresh();
+                        cui_column(ui,.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true){
+                            set_section_header(ui,CUI_ICON_CPU,"Rendering and memory",NULL);
+                            set_switch(ui,"GPU rendering","Smoother on 4K screens, but loads the GL driver: about 40 MB more RAM.",&gpu_render);
+                            if(gpu_render!=set_gpu_start&&set_match("GPU rendering",NULL))
+                                cui_row(ui,.pad_x=18,.pad_bottom=12){cui_alert(ui,"Restart Folio to switch renderer",.description="The current window keeps its renderer until the next launch.");}
+                            if(set_match("Memory in use","Resident memory of this Folio process right now.")){
+                                set_row_begin(ui,"Memory in use","Resident memory of this Folio process, read from /proc.");
+                                char mem[48];if(set_rss_mib>=0)snprintf(mem,sizeof mem,"%.1f MiB",set_rss_mib);else snprintf(mem,sizeof mem,"Unavailable");
+                                cui_text(ui,mem,.font=CUI_FONT_MONO,.tabular=true,.nowrap=true);
+                                if(cui_icon_button(ui,CUI_ICON_REFRESH_CW,.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST,.tooltip="Measure again"))set_rss_refresh();
+                                set_row_end(ui);
+                            }
+                        }
+                    }
+                    if(!any)cui_empty_state(ui,"No matching settings",.description="Try another word, or clear the search.",.icon=CUI_ICON_SEARCH);
+                }
+            }
+        }
+    }
+}
 static json_object *member(json_object*j,const char*k){json_object*v=NULL;return j&&json_object_object_get_ex(j,k,&v)?v:NULL;}
 static const char *jstr(json_object*j,const char*k){json_object*v=member(j,k);return v&&json_object_is_type(v,json_type_string)?json_object_get_string(v):NULL;}
 static void language_reset(void){semantic_count=0;semantic_doc=0;for(int i=0;i<SERVER_MAX;i++){if(server_slots[i].ctx){lsp_stop(server_slots[i].ctx);free(server_slots[i].ctx);}memset(&server_slots[i],0,sizeof server_slots[i]);}server_active=&server_empty;memset(&server_empty,0,sizeof server_empty);pending_server=NULL;server_root[0]=server_tool[0]=0;synced_id=0;last_sync_check_ms=0;pending_id=0;if(language_result){json_object_put(language_result);language_result=NULL;}lsp_result_open=false;}
@@ -1781,8 +2100,8 @@ static void frame(cui_ctx*ui,void*user){(void)user;double started=perf_profile?p
  cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.bg=CUI_COLOR_BACKGROUND,.gap=0){
  cui_row(ui,.pad_x=responsive_tiny()?8:FOLIO_UI_TITLE_BAR_PAD,.pad_y=responsive_tiny()?7:(responsive_compact()?9:10),.gap=4,.bg=CUI_RGB(theme.c[TH_HEADER]),){cui_canvas(ui,"brand",CUI_PX(responsive_tiny()?30:FOLIO_UI_BRAND_SIZE),CUI_PX(responsive_tiny()?30:FOLIO_UI_BRAND_SIZE),paint_brand,NULL,0);if(!responsive_narrow())cui_text(ui,"Folio",.font=CUI_FONT_MEDIUM,.size=FOLIO_TYPE_TITLE,.color=CUI_COLOR_FOREGROUND,.nowrap=true);cui_accent prev_accent=cui_get_accent(ui);cui_set_accent(ui,CUI_ACCENT_NEUTRAL);cui_menu(ui,"File",.icon=CUI_ICON_FOLDER,.variant=CUI_BUTTON_LINK,.icon_only=responsive_header_narrow()){if(cui_menu_item(ui,"New file",.icon=CUI_ICON_PLUS))newdoc();if(cui_menu_item(ui,"Open file",.icon=CUI_ICON_FILE_TEXT))a.opening=true;if(cui_menu_item(ui,"Open folder",.icon=CUI_ICON_FOLDER_OPEN))folder_picker=true;if(cui_menu_item(ui,"Save",.icon=CUI_ICON_SAVE))save_current();if(cui_menu_item(ui,"Save all",.icon=CUI_ICON_SAVE))save_all();if(cui_menu_item(ui,"Save as",.icon=CUI_ICON_SAVE))a.saving=current()!=NULL;if(cui_menu_item(ui,"Close tab",.icon=CUI_ICON_X))request_close();}cui_menu(ui,"Edit",.icon=CUI_ICON_PENCIL,.variant=CUI_BUTTON_LINK,.icon_only=responsive_header_narrow()){if(cui_menu_item(ui,"Find in file",.icon=CUI_ICON_SEARCH,.shortcut="Ctrl F")){search_panel=true;a.sidebar=true;}if(cui_menu_item(ui,"Language mode",.icon=CUI_ICON_CODE))palette=true;if(cui_menu_item(ui,"Find and replace",.icon=CUI_ICON_SEARCH))replace_open=true;if(cui_menu_item(ui,"Trim trailing whitespace",.icon=CUI_ICON_PENCIL))trim_text();if(cui_menu_item(ui,"Undo bulk edit",.icon=CUI_ICON_UNDO_2))undo_external();if(cui_menu_item(ui,"Select word",.icon=CUI_ICON_TYPE))select_pending=true;if(cui_menu_item(ui,"Word completion",.icon=CUI_ICON_CODE,.shortcut=cui_shortcut_label(ui,bindings[7].combo)))complete_prepare();if(cui_menu_item(ui,"Reload from disk",.icon=CUI_ICON_REFRESH_CW))reload_current();}cui_menu(ui,"View",.icon=CUI_ICON_SEARCH,.variant=CUI_BUTTON_LINK,.icon_only=responsive_header_narrow()){if(cui_menu_item(ui,"Settings",.icon=CUI_ICON_SETTINGS))settings_open=true;if(cui_menu_item(ui,"Color themes",.icon=CUI_ICON_PALETTE))theme_open=true;if(cui_menu_item(ui,"Import file icon theme",.icon=CUI_ICON_FOLDER))icons_picker=true;if(cui_menu_item(ui,"Split editor",.icon=CUI_ICON_LIST))split_toggle();if(cui_menu_item(ui,"Advanced editor",.icon=CUI_ICON_CODE,.checked=advanced_mode)){advanced_mode=!advanced_mode;settings_save();}if(cui_menu_item(ui,"Command palette",.icon=CUI_ICON_KEYBOARD))commands_open=true;if(cui_menu_item(ui,"Explorer",.icon=CUI_ICON_FOLDER))a.sidebar=!a.sidebar;if(cui_menu_item(ui,"Language mode",.icon=CUI_ICON_CODE))palette=true;if(cui_menu_item(ui,"Overview",.icon=CUI_ICON_LIST,.checked=minimap))minimap=!minimap;if(cui_menu_item(ui,"Terminal / Output",.icon=CUI_ICON_TERMINAL,.checked=output_panel))output_panel=!output_panel;if(cui_menu_item(ui,"AI Agent",.icon=CUI_ICON_SPARKLES,.checked=agent_open))agent_toggle();if(cui_menu_item(ui,"Agent settings",.icon=CUI_ICON_SLIDERS_HORIZONTAL))agent_settings_open=true;}cui_menu(ui,"Run",.icon=CUI_ICON_PLAY,.variant=CUI_BUTTON_LINK,.icon_only=responsive_header_narrow()){if(cui_menu_item(ui,"Build C/C++",.icon=CUI_ICON_CODE))build_run(false);if(cui_menu_item(ui,"Run current file",.icon=CUI_ICON_PLAY))build_run(true);if(cui_menu_item(ui,"Custom task",.icon=CUI_ICON_TERMINAL))command_panel=true;if(cui_menu_item(ui,"Show terminal",.icon=CUI_ICON_TERMINAL))output_panel=true;if(cui_menu_item(ui,"Stop",.icon=CUI_ICON_SQUARE))job_stop(&job);}cui_menu(ui,"Git",.icon=CUI_ICON_GIT_BRANCH,.variant=CUI_BUTTON_LINK,.icon_only=responsive_header_narrow()){if(cui_menu_item(ui,"Status",.icon=CUI_ICON_LIST))git_action(0);if(cui_menu_item(ui,"Diff",.icon=CUI_ICON_CODE))git_action(1);if(cui_menu_item(ui,"Log",.icon=CUI_ICON_LIST))git_action(2);if(cui_menu_item(ui,"Stage current file",.icon=CUI_ICON_PLUS))git_file(true);if(cui_menu_item(ui,"Unstage current file",.icon=CUI_ICON_UNDO_2))git_file(false);if(cui_menu_item(ui,"Commit staged changes",.icon=CUI_ICON_CHECK))git_commit_open=true;if(cui_menu_item(ui,"Create branch",.icon=CUI_ICON_GIT_BRANCH))git_branch_open=true;if(cui_menu_item(ui,"Branch list",.icon=CUI_ICON_GIT_BRANCH)){char *args[]={"git","branch","--list",NULL};run_job(args,root);}if(cui_menu_item(ui,"Graphical commit history",.icon=CUI_ICON_GIT_BRANCH)){ext_open=false;graph_start();}if(cui_menu_item(ui,"Fetch team changes",.icon=CUI_ICON_DOWNLOAD))team_git(0);if(cui_menu_item(ui,"Pull team changes (ff-only)",.icon=CUI_ICON_ARROW_DOWN))team_git(1);if(cui_menu_item(ui,"Push commits",.icon=CUI_ICON_UPLOAD))team_git(2);if(cui_menu_item(ui,"Commit graph (text)",.icon=CUI_ICON_GIT_BRANCH)){char *args[]={"git","--no-pager","log","--graph","--oneline","--decorate","--all","-n","100",NULL};run_job(args,root);}}cui_menu(ui,"Preview",.icon=CUI_ICON_FOLDER_OPEN,.variant=CUI_BUTTON_LINK,.icon_only=responsive_header_narrow()){if(cui_menu_item(ui,"Markdown (active file)",.icon=CUI_ICON_FILE_TEXT))open_markdown();if(cui_menu_item(ui,"Compare with saved file",.icon=CUI_ICON_CODE))open_saved_diff();if(cui_menu_item(ui,"Hex viewer",.icon=CUI_ICON_CODE))preview_select(0);if(cui_menu_item(ui,"SQLite viewer",.icon=CUI_ICON_DATABASE))preview_select(1);if(cui_menu_item(ui,"ZIP / tar explorer",.icon=CUI_ICON_PACKAGE))preview_select(2);if(cui_menu_item(ui,"JSON tree",.icon=CUI_ICON_LIST))preview_select(3);if(cui_menu_item(ui,"Image viewer",.icon=CUI_ICON_IMAGE))image_picker=true;if(cui_menu_item(ui,"Workspace disk usage",.icon=CUI_ICON_DATABASE)&&!preview_busy){snprintf(preview_path,sizeof preview_path,"%s",root);if(!pv_start(&preview_worker,4,root)){preview_busy=true;preview_dialog=true;preview_text[0]=0;}}}cui_menu(ui,"Language",.icon=CUI_ICON_CODE,.variant=CUI_BUTTON_LINK,.icon_only=responsive_header_narrow()){if(cui_menu_item(ui,"Syntax language",.icon=CUI_ICON_CODE))palette=true;if(cui_menu_item(ui,"Import custom language",.icon=CUI_ICON_DOWNLOAD))language_picker=true;if(cui_menu_item(ui,"Create custom language",.icon=CUI_ICON_PLUS))create_custom_language();if(cui_menu_item(ui,"Reload custom languages",.icon=CUI_ICON_REFRESH_CW))reload_custom_languages(true);if(cui_menu_item(ui,"Start / configure server",.icon=CUI_ICON_SETTINGS))intelligence_open=true;if(cui_menu_item(ui,"Completion",.icon=CUI_ICON_CODE))language_request(1);if(cui_menu_item(ui,"Hover",.icon=CUI_ICON_SEARCH))language_request(2);if(cui_menu_item(ui,"Go to definition",.icon=CUI_ICON_ARROW_RIGHT))language_request(3);if(cui_menu_item(ui,"Find references",.icon=CUI_ICON_SEARCH))language_request(4);if(cui_menu_item(ui,"Rename symbol",.icon=CUI_ICON_PENCIL))rename_open=true;if(cui_menu_item(ui,"Problems",.icon=CUI_ICON_LIST))problems_open=true;}cui_menu(ui,"Terminal",.icon=CUI_ICON_TERMINAL,.variant=CUI_BUTTON_LINK,.icon_only=responsive_header_narrow()){if(cui_menu_item(ui,"Toggle console",.icon=CUI_ICON_TERMINAL))output_panel=!output_panel;if(cui_menu_item(ui,"New interactive shell",.icon=CUI_ICON_TERMINAL)){if(terminal_ui_available()){terminal_ui_open(root);interactive_terminal=true;output_panel=true;}else status("Install libvterm-dev and rebuild");}if(cui_menu_item(ui,"Run task",.icon=CUI_ICON_PLAY))command_panel=true;if(cui_menu_item(ui,"Stop",.icon=CUI_ICON_SQUARE))job_stop(&job);}cui_set_accent(ui,prev_accent);cui_spacer(ui);if(responsive_header_narrow()){if(cui_icon_button(ui,CUI_ICON_SEARCH,.tooltip="Search or run command",.variant=CUI_BUTTON_OUTLINE,.size=CUI_SIZE_SM))quick_open=true;}else{char quick_label[128];snprintf(quick_label,sizeof quick_label,"Search...  %s",cui_shortcut_label(ui,bindings[4].combo));if(cui_button(ui,quick_label,.variant=CUI_BUTTON_OUTLINE,.size=CUI_SIZE_SM,.width=CUI_PX(responsive_compact()?240:FOLIO_UI_COMMAND_WIDTH)))quick_open=true;}cui_spacer(ui);if(responsive_header_narrow()){if(cui_icon_button(ui,CUI_ICON_SPARKLES,.tooltip="AI Agent",.variant=agent_open?CUI_BUTTON_PRIMARY:CUI_BUTTON_GHOST,.size=CUI_SIZE_SM))agent_toggle();}else if(cui_button(ui,"AI Agent",.icon=CUI_ICON_SPARKLES,.variant=CUI_BUTTON_PRIMARY,.size=CUI_SIZE_SM,.selected=agent_open,.tooltip="Toggle the AI agent panel"))agent_toggle();}
  cui_row(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=0){cui_column(ui,.width=CUI_PX(responsive_tiny()?44:(rail_expanded?FOLIO_UI_RAIL_WIDTH_EXPANDED:FOLIO_UI_RAIL_WIDTH)),.height=CUI_FILL,.bg=CUI_RGB(theme.c[TH_RAIL]),.pad_x=0,.pad_y=responsive_tiny()?5:8,.gap=responsive_short()?3:6,){
- if(rail_icon(ui,"explorer",CUI_ICON_FOLDER,"Explorer",a.sidebar&&!search_panel&&!graph_open&&!ext_open)){settings_open=false;a.sidebar=ext_open||graph_open||search_panel||!a.sidebar;ext_open=false;graph_open=false;search_panel=false;collab_open=false;}
- if(rail_icon(ui,"search",CUI_ICON_SEARCH,"Search",a.sidebar&&search_panel&&!graph_open&&!ext_open)){settings_open=false;a.sidebar=ext_open||graph_open||!search_panel||!a.sidebar;ext_open=false;graph_open=false;search_panel=true;collab_open=false;}
+ if(rail_icon(ui,"explorer",CUI_ICON_FOLDER,"Explorer",!settings_open&&a.sidebar&&!search_panel&&!graph_open&&!ext_open)){settings_open=false;a.sidebar=ext_open||graph_open||search_panel||!a.sidebar;ext_open=false;graph_open=false;search_panel=false;collab_open=false;}
+ if(rail_icon(ui,"search",CUI_ICON_SEARCH,"Search",!settings_open&&a.sidebar&&search_panel&&!graph_open&&!ext_open)){settings_open=false;a.sidebar=ext_open||graph_open||!search_panel||!a.sidebar;ext_open=false;graph_open=false;search_panel=true;collab_open=false;}
  if(rail_icon(ui,"git",CUI_ICON_GIT_BRANCH,"Source Control",graph_open)){settings_open=false;ext_open=false;if(graph_open)graph_open=false;else {git_panel_loaded=false;graph_start();}}
  if(rail_icon(ui,"extensions",CUI_ICON_PACKAGE,"Extensions",ext_open)){settings_open=false;ext_open=!ext_open;graph_open=false;}
  if(rail_icon(ui,"run",CUI_ICON_PLAY,"Run",output_panel)){output_panel=true;build_run(true);}
