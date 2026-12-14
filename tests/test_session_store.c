@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
+#include "../folio_port.h"
 #include "../session_store.h"
 #include "../core.h"
 
@@ -83,8 +84,8 @@ int main(void)
     session.docs[2].stamp_dev = (long long)st.st_dev;
     session.docs[2].stamp_ino = (long long)st.st_ino;
     session.docs[2].stamp_size = (long long)st.st_size;
-    session.docs[2].stamp_mtime_sec = (long long)st.st_mtim.tv_sec;
-    session.docs[2].stamp_mtime_nsec = (long long)st.st_mtim.tv_nsec;
+    session.docs[2].stamp_mtime_sec = FOLIO_MTIME_SEC(st);
+    session.docs[2].stamp_mtime_nsec = (long long)FOLIO_MTIME_NSEC(st);
     snprintf(session.docs[2].path, sizeof session.docs[2].path, "%s",
              file_path);
     snprintf(session.docs[2].name, sizeof session.docs[2].name, "dirty.c");

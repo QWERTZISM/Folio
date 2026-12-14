@@ -135,7 +135,11 @@ int main(void) {
     SynToken tokens[128];
     size_t count = 0;
     uint8_t state;
-    char dir_template[] = "/tmp/folio-syntax-test-XXXXXX";
+    char dir_template[512];
+    const char *tmp = getenv("TMPDIR");
+    if (!tmp || !*tmp) tmp = getenv("TEMP");
+    if (!tmp || !*tmp) tmp = "/tmp";
+    snprintf(dir_template, sizeof dir_template, "%s/folio-syntax-test-XXXXXX", tmp);
     char *dir;
     char path[512], bad_path[512], error[160];
     int invalid = 0, custom;

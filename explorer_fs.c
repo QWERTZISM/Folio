@@ -240,8 +240,13 @@ static int duplicate_file_at(int dir_fd, const char *source,
 
     if (!saved) {
         struct timespec times[2];
+#if defined(__APPLE__)
+        times[0] = st.st_atimespec;
+        times[1] = st.st_mtimespec;
+#else
         times[0] = st.st_atim;
         times[1] = st.st_mtim;
+#endif
         (void)futimens(out, times);
     }
     if (!saved && fsync(out) != 0)
