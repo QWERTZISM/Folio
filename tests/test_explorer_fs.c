@@ -48,6 +48,10 @@ int main(void)
     struct stat st;
 
     assert(dir != NULL);
+    /* macOS: /tmp is a symlink to /private/tmp; compare resolved paths. */
+    static char resolved_dir[PATH_MAX];
+    assert(realpath(dir, resolved_dir) != NULL);
+    dir = resolved_dir;
     join(a, sizeof a, dir, "a.c");
     join(b, sizeof b, dir, "b.c");
     join(c, sizeof c, dir, "c.c");
