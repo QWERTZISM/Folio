@@ -1150,17 +1150,64 @@ static void paint_map(cui_ctx *ui,cui_rect r,void *user){Mini *m=user;const char
  float y=r.y+((m->caret-1)/stride)*dy; cui_draw_rect(ui,(cui_rect){r.x,y,r.w,3},CUI_CORNERS(0),CUI_RGB(theme.c[TH_ACCENT]));}
 static void preview_map(cui_ctx*ui,Doc*d,int caret,int total){Mini m={d,caret,total};cui_canvas_result r=cui_canvas(ui,"minimap",CUI_PX(FOLIO_UI_MINIMAP_WIDTH),CUI_FILL,paint_map,&m,sizeof m);if(r.clicked&&r.rect.h>0){float dy=r.rect.h/(total?total:1);if(dy>4)dy=4;if(dy<1)dy=1;int n=(int)(r.rect.h/dy);int stride=(total+n-1)/(n?n:1);if(stride<1)stride=1;goto_line=(int)(r.mouse.y/dy)*stride+1;if(goto_line>total)goto_line=total;}}
 static void output(cui_ctx*ui){if(interactive_terminal){cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=2){cui_row(ui,.gap=4){if(cui_button(ui,"Task output",.icon=CUI_ICON_TERMINAL,.size=CUI_SIZE_SM))interactive_terminal=false;if(cui_button(ui,"Hide",.icon=CUI_ICON_X,.size=CUI_SIZE_SM))output_panel=false;}terminal_ui_draw(ui,root,terminal_size);}return;}cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=1,.pad=3){cui_row(ui,.gap=4){cui_text(ui,"Terminal",.font=CUI_FONT_MEDIUM,.size=13);if(cui_button(ui,"Problems",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))problems_open=true;if(cui_button(ui,"Interactive PTY",.icon=CUI_ICON_TERMINAL,.size=CUI_SIZE_SM)&&terminal_ui_available()){interactive_terminal=true;}cui_spacer(ui);if(job.pid){if(cui_button(ui,"Stop",.icon=CUI_ICON_SQUARE,.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))job_stop(&job);}else cui_textf(ui,"Exit: %d",job.exit_code);if(cui_button(ui,"Clear",.icon=CUI_ICON_TRASH_2,.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST)){cui_terminal_clear(&console);console_seen=job.len;}if(cui_button(ui,"Hide",.icon=CUI_ICON_X,.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))output_panel=false;}cui_terminal_result r=cui_terminal(ui,"console",&console,.height=-1,.size=terminal_size,.prompt="$ ",.no_input=job.pid>0);if(r.interrupt)job_stop(&job);if(r.command&&*r.command&&!job.pid){char *args[]={"sh","-c",(char*)r.command,NULL};run_after_build=0;run_job(args,root);}}}
+/* Search sidebar: the active file on top, the whole workspace below. */
+static void search_section_label(cui_ctx *ui,const char *icon,const char *text){
+ cui_row(ui,.pad_x=4,.pad_top=6,.gap=6,.align=CUI_ALIGN_CENTER){
+  cui_text(ui,icon,.font=CUI_FONT_ICONS,.size=12,.color=CUI_COLOR_TEXT_MUTED);
+  cui_text(ui,text,.size=FOLIO_TYPE_CAPTION,.font=CUI_FONT_MEDIUM,.color=CUI_COLOR_TEXT_SECONDARY,.nowrap=true);
+ }
+}
+static void search_panel_ui(cui_ctx *ui){
+ Doc *d=current();
+ search_section_label(ui,CUI_ICON_FILE_TEXT,d?d->name:"No file open");
+ cui_row(ui,.gap=6,.align=CUI_ALIGN_CENTER){
+  bool go=(cui_search(ui,"search",search,sizeof search,.placeholder="Find in file",.width=CUI_FILL)&CUI_SUBMITTED)!=0;
+  if(cui_icon_button(ui,CUI_ICON_ARROW_DOWN,.tooltip="Find next (Enter)",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_SECONDARY,.disabled=!d||!search[0])||go)find_pending=d!=NULL&&search[0];
+  if(cui_icon_button(ui,CUI_ICON_PENCIL,.tooltip="Replace",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST,.disabled=!d))replace_open=true;
+ }
+ cui_gap(ui,4);cui_separator(ui);
+ search_section_label(ui,CUI_ICON_FOLDER,base(root));
+ int running=0,truncated=0;size_t hits=ws_snapshot(&workspace_search,workspace_hits,WS_LIMIT,&running,&truncated);
+ cui_row(ui,.gap=6,.align=CUI_ALIGN_CENTER){
+  bool go=(cui_search(ui,"workspace-query",workspace_query,sizeof workspace_query,.placeholder="Search all files",.width=CUI_FILL)&CUI_SUBMITTED)!=0;
+  bool cs=workspace_case;
+  if(cui_button(ui,"Aa",.size=CUI_SIZE_SM,.variant=cs?CUI_BUTTON_SECONDARY:CUI_BUTTON_GHOST,.selected=cs,.tooltip=cs?"Match case: on":"Match case: off"))workspace_case=!workspace_case;
+  if(running){if(cui_icon_button(ui,CUI_ICON_X,.tooltip="Stop search",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))ws_cancel(&workspace_search);}
+  else if((cui_icon_button(ui,CUI_ICON_SEARCH,.tooltip="Search workspace (Enter)",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_PRIMARY,.disabled=!workspace_query[0])||go)&&workspace_query[0]){if(ws_start(&workspace_search,root,workspace_query,workspace_case))status("Cannot start search");}
+ }
+ cui_row(ui,.pad_x=4,.gap=6,.align=CUI_ALIGN_CENTER){
+  if(running)cui_spinner(ui,12);
+  char summary[96];snprintf(summary,sizeof summary,"%zu result%s%s",hits,hits==1?"":"s",truncated?" (limit reached)":running?"  searching":"");
+  cui_text(ui,summary,.size=FOLIO_TYPE_CAPTION,.color=CUI_COLOR_TEXT_MUTED,.nowrap=true);
+ }
+ if(!hits&&!running){
+  cui_column(ui,.width=CUI_FILL,.pad_y=24){cui_empty_state(ui,workspace_query[0]?"No matches":"Search the workspace",.icon=CUI_ICON_SEARCH,.description=workspace_query[0]?"Check the spelling or turn off Match case.":"Type a word and press Enter. Large and binary files are skipped.");}
+  return;
+ }
+ cui_scroll(ui,.id="workspace-matches",.gap=1){
+  for(size_t i=0;i<hits;i++){
+   WsHit*h=&workspace_hits[i];char title[160],line[260],trail[16];
+   const char *t=h->text;while(*t==' '||*t=='\t')t++;
+   snprintf(title,sizeof title,"%.150s",base(h->path));snprintf(line,sizeof line,"%.250s",t);snprintf(trail,sizeof trail,"%u",h->line);
+   cui_push_id_int(ui,(int)i);
+   if(cui_list_item(ui,line,.icon=CUI_ICON_FILE_TEXT,.subtitle=title,.trailing=trail)){load(h->path);char *resolved=realpath(h->path,NULL);if(resolved&&current()&&!strcmp(current()->path,resolved))goto_line=(int)h->line;free(resolved);}
+   cui_pop_id(ui);
+  }
+ }
+}
 static void explorer(cui_ctx*ui){
  cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.bg=CUI_COLOR_SURFACE_MUTED,.pad=responsive_tiny()?6:10,.gap=6,){
  cui_row(ui,.pad_x=responsive_tiny()?2:6,.pad_y=4,.gap=2){
  cui_text(ui,search_panel?"Search":"Explorer",.size=FOLIO_TYPE_TITLE,.font=CUI_FONT_MEDIUM,.width=CUI_FILL,.nowrap=true);if(!search_panel){cui_push_id(ui,"root-context");fs_menu(ui,root,true,true);cui_pop_id(ui);}
+ if(!search_panel){
  if(cui_icon_button(ui,CUI_ICON_PLUS,.tooltip="New file",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))fs_begin(0,root);
  if(cui_icon_button(ui,CUI_ICON_FOLDER,.tooltip="New folder",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))fs_begin(1,root);
  if(!responsive_tiny()&&cui_icon_button(ui,CUI_ICON_FOLDER_OPEN,.tooltip="Open workspace",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))folder_picker=true;
  if(!responsive_tiny()&&cui_icon_button(ui,CUI_ICON_REFRESH_CW,.tooltip="Refresh",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))cached_root[0]=0;
  cui_menu(ui,"...",.variant=CUI_BUTTON_GHOST){if(responsive_tiny()&&cui_menu_item(ui,"Open workspace",.icon=CUI_ICON_FOLDER_OPEN))folder_picker=true;if(responsive_tiny()&&cui_menu_item(ui,"Refresh",.icon=CUI_ICON_REFRESH_CW))cached_root[0]=0;if(cui_menu_item(ui,"Filter files",.icon=CUI_ICON_SEARCH,.checked=show_filter))show_filter=!show_filter;if(cui_menu_item(ui,"Open editors",.icon=CUI_ICON_LIST,.checked=show_open_editors))show_open_editors=!show_open_editors;if(cui_menu_item(ui,"Parent folder",.icon=CUI_ICON_ARROW_UP)){char*slash=strrchr(root,'/');if(slash&&slash!=root)*slash=0;else if(slash)root[1]=0;}}
  }
- if(search_panel){cui_search(ui,"search",search,sizeof search,.placeholder="Find in active file");if(cui_button(ui,"Find",.icon=CUI_ICON_SEARCH,.variant=CUI_BUTTON_PRIMARY))find_pending=current()!=NULL;cui_row(ui,.gap=6){cui_secondary(ui,"Current document");cui_spacer(ui);if(cui_button(ui,"Replace",.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST))replace_open=true;}cui_text(ui,"Workspace",.size=12,.font=CUI_FONT_MEDIUM);cui_search(ui,"workspace-query",workspace_query,sizeof workspace_query,.placeholder="Find in workspace");int running,truncated;size_t hits=ws_snapshot(&workspace_search,workspace_hits,WS_LIMIT,&running,&truncated);if(cui_button(ui,workspace_case?"Case sensitive: on":"Case sensitive: off",.variant=CUI_BUTTON_GHOST))workspace_case=!workspace_case;if(running){if(cui_button(ui,"Cancel search",.icon=CUI_ICON_X))ws_cancel(&workspace_search);}else if(cui_button(ui,"Search workspace",.icon=CUI_ICON_SEARCH)&&workspace_query[0]){if(ws_start(&workspace_search,root,workspace_query,workspace_case))status("Cannot start search");}cui_textf(ui,"Results  %zu matches%s%s",hits,running?"  (searching)":"",truncated?"  (limit reached)":"");cui_scroll(ui,.id="workspace-matches",.gap=2){for(size_t i=0;i<hits;i++){WsHit*h=&workspace_hits[i];char label[400];snprintf(label,sizeof label,"%.100s:%u  %.240s",base(h->path),h->line,h->text);cui_push_id_int(ui,(int)i);if(cui_list_item(ui,label)){load(h->path);char *resolved=realpath(h->path,NULL);if(resolved&&current()&&!strcmp(current()->path,resolved))goto_line=(int)h->line;free(resolved);}cui_pop_id(ui);}}}
+ }
+ if(search_panel)search_panel_ui(ui);
  else {
  if(show_open_editors){cui_text(ui,"OPEN EDITORS",.size=11,.font=CUI_FONT_MEDIUM);for(int i=0;i<a.n;i++){Doc*d=&a.d[i];cui_push_id_int(ui,d->id);if(file_row(ui,d->name,0,false,false,i==a.active,d->dirty))a.active=i;cui_pop_id(ui);}}
  if(show_filter)cui_search(ui,"filter",filter,sizeof filter,.placeholder="Filter files",.size=CUI_SIZE_SM);
@@ -1387,7 +1434,7 @@ static void editor(cui_ctx*ui,int*line,int*col){
  cui_box(ui,.dir=CUI_STACK,.width=CUI_FILL,.height=CUI_FILL,.align=CUI_ALIGN_END,.justify=CUI_JUSTIFY_END){
  cui_row(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=0,.pad_left=4){cui_column(ui,.width=CUI_FILL,.height=CUI_FILL){cui_push_id_int(ui,d->id);cui_push_id_int(ui,d->revision);AdvView*v=doc_uses_advanced(d)?advanced_get(d):NULL;if(v)v->read_only=doc_read_only(d);if(v){if(select_pending){adv_select_next(&v->model);select_pending=false;}if(goto_line>0){advanced_ui_goto(v,(size_t)(goto_line-1),0);goto_line=0;}if(find_pending){advanced_ui_find(v,search);find_pending=false;}int count=0;cui_text_mark*marks=doc_marks(d,&count);advanced_ui_draw(ui,v,font_size,indent,theme.syntax,marks,count,semantic_spans,(semantic_enabled&&semantic_doc==d->id&&semantic_generation==d->generation&&semantic_epoch==d->lsp_epoch)?semantic_count:0);d->cursor=(int)v->model.cursors[0].pos;editor_selection_doc=d->id;editor_selection_start=v->model.cursors[0].anchor<v->model.cursors[0].pos?v->model.cursors[0].anchor:v->model.cursors[0].pos;editor_selection_end=v->model.cursors[0].anchor>v->model.cursors[0].pos?v->model.cursors[0].anchor:v->model.cursors[0].pos;editor_selection_generation=d->generation;*line=(int)adv_line(&v->model,v->model.cursors[0].pos)+1;*col=(int)adv_column(&v->model,v->model.cursors[0].pos,indent)+1;total=(int)v->model.line_count;}else{if(select_pending){size_t lo,hi;if(edit_word(d->code,(size_t)d->cursor,&lo,&hi))cui_code_editor_select(ui,"editor",(int)lo,(int)hi);select_pending=false;}if(goto_line>0){cui_code_editor_goto(ui,"editor",goto_line,1);goto_line=0;}if(find_pending){cui_code_editor_find(ui,"editor",search);find_pending=false;}double editor_start=perf_profile?perf_now():0; int mark_count=0;cui_text_mark*marks=doc_marks(d,&mark_count);cui_code_editor_result r=cui_code_editor(ui,"editor",d->code,CAP,.lang=lang(d),.height=-1,.tab_size=indent,.size=font_size,.marks=marks,.mark_count=mark_count,.read_only=doc_read_only(d));if(perf_profile)perf_editor_ms+=perf_now()-editor_start;if(r.changed){last_edit_ms=monotonic_ms();d->dirty=true;d->generation++;last_edit_ms=monotonic_ms();if(backup_id==d->id)backup_id=0;}d->cursor=r.cursor;editor_selection_doc=d->id;editor_selection_start=(size_t)(r.anchor<r.cursor?r.anchor:r.cursor);editor_selection_end=(size_t)(r.anchor>r.cursor?r.anchor:r.cursor);editor_selection_generation=d->generation;if(r.refused)status("Document capacity reached");*line=r.line;*col=r.column;total=r.line_count;}cui_pop_id(ui);cui_pop_id(ui);}if(minimap&&!responsive_narrow()&&!perf_focus)preview_map(ui,d,*line,total);}
  ask_box(ui);}
- }else{cui_spacer(ui);cui_column(ui,.gap=10,.pad=28){cui_heading(ui,"Folio",1);cui_secondary(ui,"Native code editor  /  2.5.4 workbench");if(cui_button(ui,"New File     Ctrl+N",.icon=CUI_ICON_PLUS,.variant=CUI_BUTTON_GHOST))newdoc();if(cui_button(ui,"Open File     Ctrl+O",.icon=CUI_ICON_FILE_TEXT,.variant=CUI_BUTTON_GHOST))a.opening=true;if(cui_button(ui,"Open Folder",.icon=CUI_ICON_FOLDER_OPEN,.variant=CUI_BUTTON_GHOST))folder_picker=true;if(cui_button(ui,"Quick Open     Ctrl+P",.icon=CUI_ICON_SEARCH,.variant=CUI_BUTTON_GHOST))quick_open=true;}cui_spacer(ui);}
+ }else{cui_spacer(ui);cui_column(ui,.gap=10,.pad=28){cui_heading(ui,"Folio",1);cui_secondary(ui,"Native code editor  /  2.6.0 workbench");if(cui_button(ui,"New File     Ctrl+N",.icon=CUI_ICON_PLUS,.variant=CUI_BUTTON_GHOST))newdoc();if(cui_button(ui,"Open File     Ctrl+O",.icon=CUI_ICON_FILE_TEXT,.variant=CUI_BUTTON_GHOST))a.opening=true;if(cui_button(ui,"Open Folder",.icon=CUI_ICON_FOLDER_OPEN,.variant=CUI_BUTTON_GHOST))folder_picker=true;if(cui_button(ui,"Quick Open     Ctrl+P",.icon=CUI_ICON_SEARCH,.variant=CUI_BUTTON_GHOST))quick_open=true;}cui_spacer(ui);}
  }}
 static void secondary_editor(cui_ctx*ui){Doc*d=NULL;for(int i=0;i<a.n;i++)if(a.d[i].id==split_id)d=&a.d[i];cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=0){cui_row(ui,.pad=3){cui_text(ui,d?d->name:"Split editor",.width=CUI_FILL);if(cui_button(ui,"Close",.variant=CUI_BUTTON_GHOST))split_open=false;}if(d&&d!=current()){cui_push_id_int(ui,d->id);cui_push_id_int(ui,d->revision);AdvView*v=doc_uses_advanced(d)?advanced_get(d):NULL;if(v){v->read_only=doc_read_only(d);advanced_ui_draw(ui,v,font_size,indent,theme.syntax,NULL,0,NULL,0);d->cursor=(int)v->model.cursors[0].pos;}else{cui_code_editor_result r=cui_code_editor(ui,"secondary",d->code,CAP,.lang=lang(d),.height=-1,.size=font_size,.tab_size=indent,.read_only=doc_read_only(d));if(r.changed){last_edit_ms=monotonic_ms();d->dirty=true;d->generation++;last_edit_ms=monotonic_ms();if(backup_id==d->id)backup_id=0;}d->cursor=r.cursor;}cui_pop_id(ui);cui_pop_id(ui);}else cui_secondary(ui,"Select another tab in the primary editor.");}}
 static void editors(cui_ctx*ui,int*line,int*col){if(split_open){cui_split(ui,responsive_narrow()?"edit-split-stacked":"edit-split",&editor_split,.vertical=responsive_narrow(),.min_first=responsive_narrow()?180:200,.min_second=responsive_narrow()?160:200){editor(ui,line,col);cui_split_next(ui);secondary_editor(ui);}}else editor(ui,line,col);}
