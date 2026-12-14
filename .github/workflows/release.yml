@@ -110,10 +110,23 @@ jobs:
         with:
           name: folio-macos-${{ matrix.arch }}
           path: folio-*.tar.gz*
+      # macOS runners are sometimes unavailable; attach directly so a later
+      # re-run of this job alone still completes the release.
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=${GITHUB_REF_NAME}
+          notes=docs/release-notes/${tag}.md
+          [ -f "$notes" ] || notes=/dev/null
+          gh release upload "$tag" folio-*.tar.gz* --clobber \
+            || gh release create "$tag" folio-*.tar.gz* --title "Folio ${tag#v}" --notes-file "$notes" --verify-tag \
+            || gh release upload "$tag" folio-*.tar.gz* --clobber
 
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.linux.result == 'success' }}
     needs: [linux, macos]
     runs-on: ubuntu-24.04
     steps:
