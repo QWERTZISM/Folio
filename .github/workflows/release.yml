@@ -13,6 +13,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   linux:
     name: Linux ${{ matrix.arch }}
@@ -69,9 +73,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew update
-          brew install cmake pkgconf sdl2 json-c sqlite libarchive libvterm \
+          brew install pkgconf sdl2 json-c sqlite libarchive libvterm \
             libwebsockets libsodium dylibbundler || true
           brew list sdl2 json-c libarchive libvterm libwebsockets libsodium >/dev/null
       - name: Configure
