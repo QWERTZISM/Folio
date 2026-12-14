@@ -74,4 +74,9 @@ int syntax_validate_custom_language(const char *path, char *error, size_t error_
 int syntax_custom_language_directory(char *out, size_t cap);
 int syntax_custom_language_count(void);
 
+/* Writes every built-in file extension and exact filename, lower-cased and
+ * space-separated, into `out`.  Returns the length written (truncated to
+ * fit).  Used so imported extension languages never shadow a built-in. */
+size_t syntax_builtin_extensions(char *out, size_t cap);
+
 #endif

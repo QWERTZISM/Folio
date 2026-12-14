@@ -44,6 +44,16 @@ class ExtensionTrustTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 folio_ext.validate_open_vsx_url(url)
 
+        # Downloads may follow Open VSX's redirect to its CDN, metadata may not.
+        folio_ext.validate_open_vsx_url(
+            "https://openvsx.eclipsecontent.org/p/e/1/p.e-1.vsix",
+            folio_ext.DOWNLOAD_HOSTS,
+        )
+        with self.assertRaises(ValueError):
+            folio_ext.validate_open_vsx_url(
+                "https://openvsx.eclipsecontent.org/p/e/1/p.e-1.vsix"
+            )
+
         handler = folio_ext.ValidatingRedirectHandler()
         request = urllib.request.Request("https://open-vsx.org/api/x")
         with self.assertRaises(ValueError):
@@ -93,6 +103,58 @@ class ExtensionTrustTests(unittest.TestCase):
                 folio_ext.install(str(vsix))
         finally:
             folio_ext.LIMIT = old_limit
+
+
+    def test_theme_and_language_conversion(self):
+        manifest = {
+            "publisher": "pub", "name": "lang", "version": "1",
+            "contributes": {
+                "themes": [{"label": "Night", "uiTheme": "vs-dark",
+                            "path": "./themes/night.json"}],
+                "languages": [
+                    {"id": "zed", "aliases": ["Zed"], "extensions": [".zed"],
+                     "configuration": "./lang.json"},
+                    {"id": "c", "extensions": [".c"]},
+                ],
+                "grammars": [{"language": "zed", "path": "./zed.tmLanguage.json"}],
+            },
+        }
+        theme = (
+            '{ // JSONC\n "include": "./base.json",\n'
+            ' "colors": {"editor.background": "#101010",},\n'
+            ' "tokenColors": [{"scope": "keyword.control",'
+            ' "settings": {"foreground": "#ff0000"}}] }'
+        )
+        grammar = json.dumps({"patterns": [
+            {"name": "keyword.control.zed", "match": "\\b(if|else|loop)\\b"},
+            {"name": "constant.language.zed", "match": "\\b(yes|no)\\b"},
+        ]})
+        vsix = self.root / "lang.vsix"
+        make_vsix(vsix, [
+            ("extension/themes/night.json", theme),
+            ("extension/themes/base.json",
+             '{"colors": {"editor.foreground": "#eeeeee"}}'),
+            ("extension/lang.json",
+             '{"comments": {"lineComment": "--"}, // c\n "autoClosingPairs": [{"open": "\\""}]}'),
+            ("extension/zed.tmLanguage.json", grammar),
+        ], manifest)
+        folio_ext.install(str(vsix))
+        out = self.root / "theme.json"
+        folio_ext.theme("pub.lang", 0, str(out))
+        value = json.loads(out.read_text())
+        self.assertEqual(value["colors"]["editor.background"], "#101010")
+        self.assertEqual(value["colors"]["editor.foreground"], "#eeeeee")
+        self.assertEqual(value["syntax"]["keyword"], "#ff0000")
+
+        langs = self.root / "languages"
+        folio_ext.languages("pub.lang", str(langs), known="c h py")
+        files = sorted(p.name for p in langs.iterdir())
+        self.assertEqual(files, ["ext-pub.lang--zed.json"])
+        definition = json.loads((langs / files[0]).read_text())
+        self.assertEqual(definition["extensions"], ["zed"])
+        self.assertEqual(definition["lineComments"], ["--"])
+        self.assertEqual(definition["keywords"], ["else", "if", "loop"])
+        self.assertEqual(definition["constants"], ["no", "yes"])
 
 
 if __name__ == "__main__":

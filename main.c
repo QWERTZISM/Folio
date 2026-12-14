@@ -47,6 +47,9 @@ static int workspace_case=1;
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 #define CAP (1024*1024)
 #define MAX 16
 #define PATH 1024
@@ -1122,12 +1125,23 @@ static void paint_file(cui_ctx *ui,cui_rect r,void *user){FileRow *f=user;float 
  if(f->dirty)cui_draw_circle(ui,(cui_vec2){r.x+r.w-10,r.y+15},3,CUI_COLOR_FOREGROUND);
  cui_pop_clip(ui);
 }
+/* Tag for a file without a hand-picked one: the extension (up to three
+ * letters) when Folio knows the language, tinted from a small palette. */
+static void file_tag_fallback(const char *name,char tag[8],unsigned *color){
+ static const unsigned palette[]={0x519aba,0xe8c85b,0x56b6c2,0xb392f0,0xe37933,0x8dc149,0xd7ba7d,0xf55385};
+ const char *e=strrchr(name,'.');int mode=syntax_detect_language(name,NULL);
+ if(syntax_language_is_plain(mode)||!strcmp(syntax_language_id(mode),"generic"))return;
+ const char *src=e&&e[1]?e+1:syntax_language_name(mode);size_t k=0;
+ for(;src[k]&&k<3;k++)tag[k]=(char)toupper((unsigned char)src[k]);tag[k]=0;
+ unsigned h=5381;for(const char *p=syntax_language_id(mode);*p;p++)h=h*33u+(unsigned char)*p;
+ *color=palette[h%(sizeof palette/sizeof palette[0])];
+}
 static void file_tag(const char *name,bool folder,char tag[8],unsigned *color){struct{char tag[8];unsigned color;}F={"TXT",0x9da5b4},*fp=&F;
- const char *e=strrchr(name,'.');if(e){if(!strcasecmp(e,".c")){strcpy(fp->tag,"C");fp->color=0x519aba;}else if(!strcasecmp(e,".h")||!strcasecmp(e,".cpp")||!strcasecmp(e,".hpp")){strcpy(fp->tag,"C+");fp->color=0xb392f0;}else if(!strcasecmp(e,".py")){strcpy(fp->tag,"PY");fp->color=0x519aba;}else if(!strcasecmp(e,".js")||!strcasecmp(e,".jsx")){strcpy(fp->tag,"JS");fp->color=0xe8c85b;}else if(!strcasecmp(e,".ts")||!strcasecmp(e,".tsx")){strcpy(fp->tag,"TS");fp->color=0x519aba;}else if(!strcasecmp(e,".json")){strcpy(fp->tag,"{}");fp->color=0xd7ba7d;}else if(!strcasecmp(e,".html")){strcpy(fp->tag,"<>");fp->color=0xe37933;}else if(!strcasecmp(e,".css")){strcpy(fp->tag,"#");fp->color=0xb392f0;}else if(!strcasecmp(e,".rs")){strcpy(fp->tag,"RS");fp->color=0xe37933;}else if(!strcasecmp(e,".go")){strcpy(fp->tag,"GO");fp->color=0x56b6c2;}else if(!strcasecmp(e,".md")){strcpy(fp->tag,"MD");fp->color=0x519aba;}}
+ const char *e=strrchr(name,'.');if(e){if(!strcasecmp(e,".c")){strcpy(fp->tag,"C");fp->color=0x519aba;}else if(!strcasecmp(e,".h")||!strcasecmp(e,".cpp")||!strcasecmp(e,".hpp")){strcpy(fp->tag,"C+");fp->color=0xb392f0;}else if(!strcasecmp(e,".py")){strcpy(fp->tag,"PY");fp->color=0x519aba;}else if(!strcasecmp(e,".js")||!strcasecmp(e,".jsx")){strcpy(fp->tag,"JS");fp->color=0xe8c85b;}else if(!strcasecmp(e,".ts")||!strcasecmp(e,".tsx")){strcpy(fp->tag,"TS");fp->color=0x519aba;}else if(!strcasecmp(e,".json")){strcpy(fp->tag,"{}");fp->color=0xd7ba7d;}else if(!strcasecmp(e,".html")){strcpy(fp->tag,"<>");fp->color=0xe37933;}else if(!strcasecmp(e,".css")){strcpy(fp->tag,"#");fp->color=0xb392f0;}else if(!strcasecmp(e,".rs")){strcpy(fp->tag,"RS");fp->color=0xe37933;}else if(!strcasecmp(e,".go")){strcpy(fp->tag,"GO");fp->color=0x56b6c2;}else if(!strcasecmp(e,".md")){strcpy(fp->tag,"MD");fp->color=0x519aba;}else if(!folder)file_tag_fallback(name,fp->tag,&fp->color);}else if(!folder)file_tag_fallback(name,fp->tag,&fp->color);
  const IconRule*rule=icon_theme_find(&file_icons,name);if(rule&&!folder){strcpy(fp->tag,rule->tag);fp->color=rule->color;}
  memcpy(tag,F.tag,8);*color=F.color;}
 static bool file_row(cui_ctx *ui,const char *name,int depth,bool folder,bool expanded,bool selected,bool dirty){FileRow f={0};snprintf(f.title,sizeof f.title,"%s",name);f.depth=depth;f.folder=folder;f.expanded=expanded;f.selected=selected;f.dirty=dirty;f.color=0x9da5b4;strcpy(f.tag,"TXT");
- const char *e=strrchr(name,'.');if(e){if(!strcasecmp(e,".c")){strcpy(f.tag,"C");f.color=0x519aba;}else if(!strcasecmp(e,".h")||!strcasecmp(e,".cpp")||!strcasecmp(e,".hpp")){strcpy(f.tag,"C+");f.color=0xb392f0;}else if(!strcasecmp(e,".py")){strcpy(f.tag,"PY");f.color=0x519aba;}else if(!strcasecmp(e,".js")||!strcasecmp(e,".jsx")){strcpy(f.tag,"JS");f.color=0xe8c85b;}else if(!strcasecmp(e,".ts")||!strcasecmp(e,".tsx")){strcpy(f.tag,"TS");f.color=0x519aba;}else if(!strcasecmp(e,".json")){strcpy(f.tag,"{}");f.color=0xd7ba7d;}else if(!strcasecmp(e,".html")){strcpy(f.tag,"<>");f.color=0xe37933;}else if(!strcasecmp(e,".css")){strcpy(f.tag,"#");f.color=0xb392f0;}else if(!strcasecmp(e,".rs")){strcpy(f.tag,"RS");f.color=0xe37933;}else if(!strcasecmp(e,".go")){strcpy(f.tag,"GO");f.color=0x56b6c2;}else if(!strcasecmp(e,".md")){strcpy(f.tag,"MD");f.color=0x519aba;}}
+ const char *e=strrchr(name,'.');if(e){if(!strcasecmp(e,".c")){strcpy(f.tag,"C");f.color=0x519aba;}else if(!strcasecmp(e,".h")||!strcasecmp(e,".cpp")||!strcasecmp(e,".hpp")){strcpy(f.tag,"C+");f.color=0xb392f0;}else if(!strcasecmp(e,".py")){strcpy(f.tag,"PY");f.color=0x519aba;}else if(!strcasecmp(e,".js")||!strcasecmp(e,".jsx")){strcpy(f.tag,"JS");f.color=0xe8c85b;}else if(!strcasecmp(e,".ts")||!strcasecmp(e,".tsx")){strcpy(f.tag,"TS");f.color=0x519aba;}else if(!strcasecmp(e,".json")){strcpy(f.tag,"{}");f.color=0xd7ba7d;}else if(!strcasecmp(e,".html")){strcpy(f.tag,"<>");f.color=0xe37933;}else if(!strcasecmp(e,".css")){strcpy(f.tag,"#");f.color=0xb392f0;}else if(!strcasecmp(e,".rs")){strcpy(f.tag,"RS");f.color=0xe37933;}else if(!strcasecmp(e,".go")){strcpy(f.tag,"GO");f.color=0x56b6c2;}else if(!strcasecmp(e,".md")){strcpy(f.tag,"MD");f.color=0x519aba;}else if(!folder)file_tag_fallback(name,f.tag,&f.color);}else if(!folder)file_tag_fallback(name,f.tag,&f.color);
  const IconRule*rule=icon_theme_find(&file_icons,name);if(rule&&!folder){strcpy(f.tag,rule->tag);f.color=rule->color;}
  f.hover=cui_state(ui,cui_make_id(ui,"file-hover-value"),sizeof(float));cui_canvas_opts o={.focusable=true};cui_canvas_result r=cui_canvas_ex(ui,"row",CUI_FILL,CUI_PX(FOLIO_UI_EXPLORER_ROW_HEIGHT),paint_file,&f,sizeof f,&o);*f.hover=cui_animate(ui,cui_make_id(ui,"file-hover-animation"),r.hovered?1.0f:0.0f);return r.clicked;
 }
@@ -1573,7 +1587,7 @@ static void settings_workspace(cui_ctx*ui){
                 cui_spacer(ui);
                 if(!tiny){
                     cui_separator(ui);
-                    cui_text(ui,"Folio 2.5.4",.size=FOLIO_TYPE_CAPTION,.color=CUI_COLOR_TEXT_MUTED);
+                    cui_text(ui,"Folio 2.6.0",.size=FOLIO_TYPE_CAPTION,.color=CUI_COLOR_TEXT_MUTED);
                 }
             }
             cui_separator(ui);
@@ -1787,51 +1801,389 @@ static void graph_tick(void){
   if(graph_job.exit_code||git_graph_parse(&git_graph,graph_job.output))snprintf(graph_error,sizeof graph_error,"Git log failed or graph exceeds lane limits");
  }
 }
-static bool ext_open,ext_picker;static char ext_path[PATH],ext_query[128],ext_tool[PATH],ext_id[128];
-static Job ext_job;static char ext_action[32];static bool ext_loaded;static char ext_command[256],ext_theme_file[PATH];static bool ext_trust;
+/* ---------------------------------------------------------------------
+ * Extensions
+ *
+ * The page talks to extensions/folio-ext.py, an optional Python helper that
+ * only runs while an operation is in flight.  It prints one record per line
+ * (a tag letter, then tab-separated fields), which is parsed into the small
+ * fixed tables below.  Nothing here runs while the page is closed.
+ * ------------------------------------------------------------------- */
+static bool ext_open,ext_picker;static char ext_path[PATH],ext_query[128],ext_tool[PATH];
+static Job ext_job;static char ext_action[32],ext_arg[PATH];static bool ext_loaded;
+static char ext_command[256],ext_theme_file[PATH];static bool ext_trust;
+typedef struct{char id[96],ver[24],name[72],desc[180],extra[48];bool installed;}ExtRow;
+typedef struct{int index;char label[64];bool light;}ExtTheme;
+typedef struct{char id[48],name[64],exts[96],state[16];}ExtLang;
+typedef struct{char id[96],title[96];}ExtCmd;
+typedef struct{
+    char id[96],ver[24],name[72],desc[180],publisher[48],runtime[32],license[32];
+    bool loaded,installed;
+    int theme_n,lang_n,cmd_n;
+    ExtTheme themes[16];ExtLang langs[16];ExtCmd cmds[24];
+}ExtDetail;
+static ExtRow ext_results[30],ext_rows[48];static int ext_result_n,ext_row_n;
+static ExtDetail ext_detail;
+static char ext_selected[96],ext_message[240],ext_searched_for[128];
+static bool ext_message_error,ext_searched;
+static int ext_tab; /* 0 Marketplace, 1 Installed */
+static int ext_theme_index;
+static struct{char action[32],arg[PATH];}ext_queue[4];static int ext_queue_n;
+
+static void ext_copy(char *dst,size_t cap,const char *src){snprintf(dst,cap,"%s",src?src:"");}
+static int ext_split(char *line,char **f,int max){
+    int n=0;char *p=line;
+    while(n<max){f[n++]=p;char *t=strchr(p,'\t');if(!t)break;*t=0;p=t+1;}
+    for(int i=n;i<max;i++)f[i]="";
+    return n;
+}
+static void ext_set_message(const char *text,bool error){ext_copy(ext_message,sizeof ext_message,text);ext_message_error=error;}
+static bool ext_known_installed(const char *id){
+    for(int i=0;i<ext_row_n;i++)if(!strcasecmp(ext_rows[i].id,id))return true;
+    return false;
+}
+static void ext_start(const char *action,const char *arg){
+    char known[6144]="",dir[PATH]="";
+    char *args[8]={"python3",ext_tool,(char*)action,(char*)arg,NULL};
+    if(!strcmp(action,"languages")){
+        if(syntax_custom_language_directory(dir,sizeof dir)||!ensure_directory(dir)){ext_set_message("Could not create the custom language folder",true);return;}
+        syntax_builtin_extensions(known,sizeof known);
+        args[4]=dir;args[5]="--known";args[6]=known;args[7]=NULL;
+    }
+    if(job_start(&ext_job,root,args)){ext_set_message("Could not start the extension helper (python3)",true);return;}
+    ext_copy(ext_action,sizeof ext_action,action);ext_copy(ext_arg,sizeof ext_arg,arg);
+}
 static void ext_request(const char *action,const char *arg){
- if(!ext_tool[0]){status("Extension manager not found");return;}
- if(ext_job.pid){status("Extension operation busy");return;}char *args[]={"python3",ext_tool,(char*)action,(char*)arg,NULL};
- if(!job_start(&ext_job,root,args))snprintf(ext_action,sizeof ext_action,"%s",action);else status("Could not start extension manager");
+    if(!ext_tool[0]){ext_set_message("Extension helper not found. Reinstall Folio or run it from the source build.",true);return;}
+    if(ext_job.pid){
+        if(ext_queue_n<(int)(sizeof ext_queue/sizeof ext_queue[0])){
+            ext_copy(ext_queue[ext_queue_n].action,sizeof ext_queue[0].action,action);
+            ext_copy(ext_queue[ext_queue_n].arg,sizeof ext_queue[0].arg,arg);ext_queue_n++;
+        }
+        return;
+    }
+    ext_start(action,arg);
+}
+static void ext_select(const char *id){
+    if(!id||!id[0])return;
+    ext_copy(ext_selected,sizeof ext_selected,id);
+    if(strcasecmp(ext_detail.id,id)){memset(&ext_detail,0,sizeof ext_detail);ext_copy(ext_detail.id,sizeof ext_detail.id,id);}
+    ext_command[0]=0;ext_trust=false;
+    if(ext_known_installed(id))ext_request("details",id);
+}
+/* The custom-language file folio-ext.py writes for one contributed language. */
+static bool ext_language_file_exists(const char *ext_id,const char *lang_id){
+    char dir[PATH],safe[64],path[PATH];size_t k=0;
+    if(syntax_custom_language_directory(dir,sizeof dir))return false;
+    for(const char *p=lang_id;*p&&k+1<sizeof safe;p++)safe[k++]=(isalnum((unsigned char)*p)||strchr("_+#.-",*p))?*p:'-';
+    safe[k]=0;
+    char lower[96];k=0;for(const char *p=ext_id;*p&&k+1<sizeof lower;p++)lower[k++]=(char)tolower((unsigned char)*p);lower[k]=0;
+    if(snprintf(path,sizeof path,"%s/ext-%s--%s.json",dir,lower,safe)>=(int)sizeof path)return false;
+    return access(path,R_OK)==0;
+}
+static void ext_language_state(ExtLang *l){
+    if(ext_language_file_exists(ext_detail.id,l->id)){ext_copy(l->state,sizeof l->state,"enabled");return;}
+    char first[64]="x.";size_t n=strcspn(l->exts," ");
+    const char *e=l->exts;if(*e=='.'){e++;n--;}
+    if(n&&n<sizeof first-3){memcpy(first+2,e,n);first[2+n]=0;
+        int m=syntax_detect_language(first,NULL);
+        if(m>=0&&!syntax_language_is_custom(m)&&strcmp(syntax_language_id(m),"generic")){ext_copy(l->state,sizeof l->state,"built in");return;}}
+    ext_copy(l->state,sizeof l->state,"off");
+}
+static void ext_remove_language_files(const char *ext_id){
+    char dir[PATH],prefix[128],lower[96];size_t k=0;
+    if(syntax_custom_language_directory(dir,sizeof dir))return;
+    for(const char *p=ext_id;*p&&k+1<sizeof lower;p++)lower[k++]=(char)tolower((unsigned char)*p);lower[k]=0;
+    snprintf(prefix,sizeof prefix,"ext-%s--",lower);
+    DIR *d=opendir(dir);if(!d)return;struct dirent *e;
+    while((e=readdir(d))){if(!strncmp(e->d_name,prefix,strlen(prefix))){char path[PATH];if(snprintf(path,sizeof path,"%s/%s",dir,e->d_name)<(int)sizeof path)unlink(path);}}
+    closedir(d);
+}
+/* Every line that is not a record is a message from the helper; the last
+ * one is what the user sees (Python's error text on failure). */
+static void ext_parse(void){
+    bool search=!strcmp(ext_action,"records-search"),list=!strcmp(ext_action,"ls"),details=!strcmp(ext_action,"details"),langs=!strcmp(ext_action,"languages");
+    if(search)ext_result_n=0;
+    if(list)ext_row_n=0;
+    if(details){char keep[96];ext_copy(keep,sizeof keep,ext_detail.id);memset(&ext_detail,0,sizeof ext_detail);ext_copy(ext_detail.id,sizeof ext_detail.id,keep);}
+    char last[240]="";
+    char *p=ext_job.output;
+    while(*p){
+        char *end=strchr(p,'\n');size_t n=end?(size_t)(end-p):strlen(p);
+        char line[1024];if(n>=sizeof line)n=sizeof line-1;memcpy(line,p,n);line[n]=0;
+        if(n&&line[n-1]=='\r')line[--n]=0;
+        char *f[8];
+        if(n>2&&line[1]=='\t'){
+            char tag=line[0];ext_split(line+2,f,8);
+            if(tag=='R'&&ext_result_n<(int)(sizeof ext_results/sizeof ext_results[0])){
+                ExtRow *r=&ext_results[ext_result_n++];memset(r,0,sizeof *r);
+                ext_copy(r->id,sizeof r->id,f[0]);ext_copy(r->ver,sizeof r->ver,f[1]);ext_copy(r->name,sizeof r->name,f[2]);ext_copy(r->desc,sizeof r->desc,f[3]);
+                long dl=atol(f[4]);if(dl>=1000000)snprintf(r->extra,sizeof r->extra,"%.1fM",dl/1e6);else if(dl>=1000)snprintf(r->extra,sizeof r->extra,"%.0fK",dl/1e3);else if(dl>0)snprintf(r->extra,sizeof r->extra,"%ld",dl);
+                r->installed=!strcmp(f[5],"installed");
+            }else if(tag=='I'&&ext_row_n<(int)(sizeof ext_rows/sizeof ext_rows[0])){
+                ExtRow *r=&ext_rows[ext_row_n++];memset(r,0,sizeof *r);r->installed=true;
+                ext_copy(r->id,sizeof r->id,f[0]);ext_copy(r->ver,sizeof r->ver,f[1]);ext_copy(r->name,sizeof r->name,f[2]);ext_copy(r->desc,sizeof r->desc,f[3]);ext_copy(r->extra,sizeof r->extra,f[4]);
+            }else if(tag=='D'&&details){
+                ExtDetail *d=&ext_detail;d->loaded=d->installed=true;
+                ext_copy(d->id,sizeof d->id,f[0]);ext_copy(d->ver,sizeof d->ver,f[1]);ext_copy(d->name,sizeof d->name,f[2]);ext_copy(d->desc,sizeof d->desc,f[3]);
+                ext_copy(d->publisher,sizeof d->publisher,f[4]);ext_copy(d->runtime,sizeof d->runtime,f[5]);ext_copy(d->license,sizeof d->license,f[6]);
+            }else if(tag=='T'&&details&&ext_detail.theme_n<16){
+                ExtTheme *t=&ext_detail.themes[ext_detail.theme_n++];t->index=atoi(f[0]);ext_copy(t->label,sizeof t->label,f[1]);t->light=!strcmp(f[2],"Light");
+            }else if(tag=='L'&&details&&ext_detail.lang_n<16){
+                ExtLang *l=&ext_detail.langs[ext_detail.lang_n++];ext_copy(l->id,sizeof l->id,f[0]);ext_copy(l->name,sizeof l->name,f[1]);ext_copy(l->exts,sizeof l->exts,f[2]);ext_language_state(l);
+            }else if(tag=='L'&&langs){
+                for(int i=0;i<ext_detail.lang_n;i++)if(!strcmp(ext_detail.langs[i].id,f[0]))ext_copy(ext_detail.langs[i].state,sizeof ext_detail.langs[i].state,!strcmp(f[1],"enabled")?"enabled":!strcmp(f[1],"built in")?"built in":"off");
+            }else if(tag=='C'&&details&&ext_detail.cmd_n<24){
+                ExtCmd *c=&ext_detail.cmds[ext_detail.cmd_n++];ext_copy(c->id,sizeof c->id,f[0]);ext_copy(c->title,sizeof c->title,f[1][0]?f[1]:f[0]);
+            }
+        }else if(n){
+            const char *t=line;if(!strncmp(t,"Traceback",9))t="The extension helper failed unexpectedly";
+            ext_copy(last,sizeof last,t);
+        }
+        if(!end)break;p=end+1;
+    }
+    for(int i=0;i<ext_result_n;i++)if(ext_known_installed(ext_results[i].id))ext_results[i].installed=true;
+    if(ext_job.exit_code){ext_set_message(last[0]?last:"The extension operation failed",true);return;}
+    if(!strcmp(ext_action,"download")||!strcmp(ext_action,"install")){
+        /* "Installed publisher.name (not executed)" */
+        char id[96]="";const char *q=strstr(ext_job.output,"Installed ");
+        if(q){q+=10;size_t k=strcspn(q," \n");if(k&&k<sizeof id){memcpy(id,q,k);id[k]=0;}}
+        char msg[200];snprintf(msg,sizeof msg,"Installed %s. Nothing from it runs until you ask.",id[0]?id:"the extension");ext_set_message(msg,false);
+        ext_request("ls",NULL);
+        if(id[0]){ext_copy(ext_selected,sizeof ext_selected,id);ext_copy(ext_detail.id,sizeof ext_detail.id,id);ext_request("languages",id);ext_request("details",id);}
+    }else if(!strcmp(ext_action,"remove")){
+        ext_remove_language_files(ext_arg);reload_custom_languages(false);
+        char msg[200];snprintf(msg,sizeof msg,"Removed %s",ext_arg);ext_set_message(msg,false);
+        ext_detail.installed=false;ext_detail.loaded=false;ext_detail.theme_n=ext_detail.lang_n=ext_detail.cmd_n=0;
+        ext_request("ls",NULL);
+    }else if(langs){
+        reload_custom_languages(false);
+        int on=0;for(int i=0;i<ext_detail.lang_n;i++)if(!strcmp(ext_detail.langs[i].state,"enabled"))on++;
+        if(on){char msg[200];snprintf(msg,sizeof msg,"Highlighting turned on for %d language%s from this extension",on,on==1?"":"s");ext_set_message(msg,false);}
+    }else if(!strcmp(ext_action,"run")){
+        ext_set_message(last[0]?last:"Command finished",false);
+    }else if(search){
+        ext_searched=true;ext_message[0]=0;
+    }else if(details||list){
+        static bool first_list=true;
+        if(list&&first_list){first_list=false;if(ext_row_n&&!ext_searched)ext_tab=1;}
+        if(ext_message_error)ext_message[0]=0;
+    }
 }
 static void ext_extra(bool run){
- if(!ext_tool[0]||ext_job.pid||!ext_id[0])return;
- if(run){if(!ext_trust||!ext_command[0])return;char *args[]={"python3",ext_tool,"run",ext_id,ext_command,"--trust",NULL};if(!job_start(&ext_job,root,args)){strcpy(ext_action,"run");ext_trust=false;}}
- else {char tmp[]="/tmp/folio-theme-XXXXXX";int fd=mkstemp(tmp);if(fd<0){status("Cannot create theme file");return;}close(fd);strcpy(ext_theme_file,tmp);char *args[]={"python3",ext_tool,"theme",ext_id,"0",ext_theme_file,NULL};if(!job_start(&ext_job,root,args))strcpy(ext_action,"theme");else {unlink(ext_theme_file);ext_theme_file[0]=0;}}
+    if(!ext_tool[0]||ext_job.pid||!ext_selected[0])return;
+    if(run){if(!ext_trust||!ext_command[0])return;char *args[]={"python3",ext_tool,"run",ext_selected,ext_command,"--trust",NULL};if(!job_start(&ext_job,root,args)){strcpy(ext_action,"run");ext_copy(ext_arg,sizeof ext_arg,ext_selected);ext_trust=false;}}
+    else {char tmp[]="/tmp/folio-theme-XXXXXX";int fd=mkstemp(tmp);if(fd<0){ext_set_message("Cannot create a temporary theme file",true);return;}close(fd);strcpy(ext_theme_file,tmp);char index[16];snprintf(index,sizeof index,"%d",ext_theme_index);char *args[]={"python3",ext_tool,"theme",ext_selected,index,ext_theme_file,NULL};if(!job_start(&ext_job,root,args)){strcpy(ext_action,"theme");ext_copy(ext_arg,sizeof ext_arg,ext_selected);}else {unlink(ext_theme_file);ext_theme_file[0]=0;}}
 }
-static void ext_tick(cui_ctx *ui){bool running=ext_job.pid>0;job_poll(&ext_job);if(!running||ext_job.pid)return;
- if(!strcmp(ext_action,"theme")){if(!ext_job.exit_code&&!theme_load(&theme,ext_theme_file)){a.dark=theme.dark;cui_set_theme(ui,a.dark?CUI_THEME_DARK:CUI_THEME_LIGHT);persist_theme();status("Extension theme applied");}else status("Could not apply extension theme");unlink(ext_theme_file);ext_theme_file[0]=0;}
- if(!ext_job.exit_code&&(!strcmp(ext_action,"install")||!strcmp(ext_action,"download")||!strcmp(ext_action,"remove"))){status("Extension operation completed");ext_request("list",NULL);}
+static void ext_tick(cui_ctx *ui){
+    bool running=ext_job.pid>0;job_poll(&ext_job);if(!running||ext_job.pid)return;
+    if(!strcmp(ext_action,"theme")){
+        if(!ext_job.exit_code&&!theme_load(&theme,ext_theme_file)){a.dark=theme.dark;cui_set_theme(ui,a.dark?CUI_THEME_DARK:CUI_THEME_LIGHT);persist_theme();char msg[200];snprintf(msg,sizeof msg,"Applied the %s theme",theme.name);ext_set_message(msg,false);status("Extension theme applied");}
+        else ext_set_message("This theme could not be converted",true);
+        unlink(ext_theme_file);ext_theme_file[0]=0;
+    }else ext_parse();
+    if(!ext_job.pid)ext_action[0]=0;
+    if(ext_queue_n&&!ext_job.pid){char action[32],arg[PATH];ext_copy(action,sizeof action,ext_queue[0].action);ext_copy(arg,sizeof arg,ext_queue[0].arg);
+        memmove(ext_queue,ext_queue+1,sizeof ext_queue[0]*(size_t)(--ext_queue_n));ext_start(action,arg[0]?arg:NULL);}
 }
 static void extensions_ui(cui_ctx*ui){if(cui_file_picker(ui,"extension-file",&ext_picker,ext_path,sizeof ext_path,.filter="*.vsix"))ext_request("install",ext_path);}
+static const char *ext_icon_for(const char *kinds){
+    if(strstr(kinds,"Themes"))return CUI_ICON_PALETTE;
+    if(strstr(kinds,"Languages"))return CUI_ICON_TYPE;
+    if(strstr(kinds,"Commands")||strstr(kinds,"JS"))return CUI_ICON_TERMINAL;
+    return CUI_ICON_PACKAGE;
+}
+static void ext_card_begin(cui_ctx *ui){cui_column_begin(ui,&(cui_box){.bg=CUI_COLOR_SURFACE,.border=1,.border_color=CUI_COLOR_BORDER_SUBTLE,.radius=10,.clip=true});}
+static void ext_list_rows(cui_ctx *ui){
+    bool market=ext_tab==0;
+    ExtRow *rows=market?ext_results:ext_rows;int n=market?ext_result_n:ext_row_n;
+    bool busy_here=ext_job.pid&&((market&&!strcmp(ext_action,"records-search"))||(!market&&!strcmp(ext_action,"ls")));
+    if(busy_here&&!n){
+        cui_column(ui,.width=CUI_FILL,.pad=28,.gap=10,.align=CUI_ALIGN_CENTER){cui_spinner(ui,22);cui_text(ui,market?"Searching Open VSX":"Reading installed extensions",.color=CUI_COLOR_TEXT_SECONDARY);}
+        return;
+    }
+    if(!n){
+        if(market){
+            if(ext_searched){char t[200];snprintf(t,sizeof t,"Nothing matches \"%s\"",ext_searched_for);cui_empty_state(ui,t,.icon=CUI_ICON_SEARCH,.description="Try a language, a theme name or a publisher.");}
+            else cui_empty_state(ui,"Search Open VSX",.icon=CUI_ICON_PACKAGE,.description="Find themes and language support. Try \"theme\", \"gleam\" or \"one dark\".");
+        }else if(cui_empty_state(ui,"No extensions installed",.icon=CUI_ICON_PACKAGE,.description="Search the marketplace or install a VSIX file.",.action="Browse marketplace"))ext_tab=0;
+        return;
+    }
+    for(int i=0;i<n;i++){
+        ExtRow *r=&rows[i];char sub[300];
+        if(market)snprintf(sub,sizeof sub,"%s  ·  v%s%s%s",r->id,r->ver,r->desc[0]?"  ·  ":"",r->desc);
+        else snprintf(sub,sizeof sub,"%s  ·  v%s  ·  %s",r->id,r->ver,r->extra);
+        char trail[64];
+        if(r->installed&&market)snprintf(trail,sizeof trail,"Installed");else if(market&&r->extra[0])snprintf(trail,sizeof trail,"%s",r->extra);else trail[0]=0;
+        cui_push_id_int(ui,i);
+        const char *icon=market?(set_ci_contains(r->name,"theme")||set_ci_contains(r->desc,"theme")?CUI_ICON_PALETTE:CUI_ICON_PACKAGE):ext_icon_for(r->extra);
+        if(cui_list_item(ui,r->name[0]?r->name:r->id,.icon=icon,.subtitle=sub,.trailing=trail[0]?trail:NULL,.selected=!strcasecmp(ext_selected,r->id)))ext_select(r->id);
+        if(market&&r->extra[0]&&!r->installed)cui_tooltip(ui,"Downloads on Open VSX");
+        cui_pop_id(ui);
+    }
+}
+static const ExtRow *ext_row_for(const char *id){
+    for(int i=0;i<ext_row_n;i++)if(!strcasecmp(ext_rows[i].id,id))return &ext_rows[i];
+    for(int i=0;i<ext_result_n;i++)if(!strcasecmp(ext_results[i].id,id))return &ext_results[i];
+    return NULL;
+}
+static void ext_details(cui_ctx *ui){
+    bool tiny=responsive_tiny();
+    if(!ext_selected[0]){
+        cui_column(ui,.width=CUI_FILL,.pad_y=60){cui_empty_state(ui,"Select an extension",.icon=CUI_ICON_PACKAGE,.description="Pick one from the list to see what it adds and install, apply or remove it.");}
+        return;
+    }
+    const ExtRow *row=ext_row_for(ext_selected);
+    bool installed=ext_known_installed(ext_selected);
+    const char *name=ext_detail.loaded?ext_detail.name:row?row->name:ext_selected;
+    const char *ver=ext_detail.loaded?ext_detail.ver:row?row->ver:"";
+    const char *desc=ext_detail.loaded?ext_detail.desc:row?row->desc:"";
+    bool busy=ext_job.pid>0;
+    bool installing=busy&&(!strcmp(ext_action,"download")||(ext_queue_n&&!strcmp(ext_queue[0].action,"download")));
+    /* Header */
+    cui_row(ui,.gap=16,.align=CUI_ALIGN_CENTER){
+        cui_box(ui,.width=CUI_PX(56),.height=CUI_PX(56),.radius=12,.bg=CUI_COLOR_ACCENT_SUBTLE,.align=CUI_ALIGN_CENTER,.justify=CUI_JUSTIFY_CENTER){
+            const char *icon=ext_detail.theme_n?CUI_ICON_PALETTE:ext_detail.lang_n?CUI_ICON_TYPE:CUI_ICON_PACKAGE;
+            cui_text(ui,icon,.font=CUI_FONT_ICONS,.size=26,.color=CUI_COLOR_ACCENT,.align=CUI_TEXT_CENTER);
+        }
+        cui_column(ui,.width=CUI_FILL,.gap=4){
+            cui_text(ui,name&&name[0]?name:ext_selected,.font=CUI_FONT_MEDIUM,.size=20,.nowrap=true);
+            cui_row(ui,.gap=8,.align=CUI_ALIGN_CENTER){
+                cui_text(ui,ext_selected,.size=FOLIO_TYPE_CAPTION+1,.color=CUI_COLOR_TEXT_SECONDARY,.font=CUI_FONT_MONO,.nowrap=true);
+                if(ver&&ver[0]){char v[40];snprintf(v,sizeof v,"v%s",ver);cui_badge(ui,v,.size=CUI_SIZE_SM);}
+                if(installed)cui_badge(ui,"Installed",.tone=CUI_TONE_SUCCESS,.dot=true,.size=CUI_SIZE_SM);
+            }
+        }
+    }
+    if(desc&&desc[0])cui_text(ui,desc,.color=CUI_COLOR_TEXT_SECONDARY);
+    cui_row(ui,.gap=8,.align=CUI_ALIGN_CENTER){
+        if(!installed){
+            if(cui_button(ui,installing?"Installing":"Install",.icon=CUI_ICON_DOWNLOAD,.variant=CUI_BUTTON_PRIMARY,.disabled=installing,.tooltip="Download from Open VSX, check its SHA-256 and unpack it. Nothing runs."))ext_request("download",ext_selected);
+            if(installing)cui_spinner(ui,16);
+        }else{
+            if(cui_button(ui,"Uninstall",.icon=CUI_ICON_TRASH_2,.disabled=busy,.tooltip="Delete the extension folder and anything Folio generated from it"))ext_request("remove",ext_selected);
+            if(ext_detail.theme_n&&cui_button(ui,"Apply theme",.icon=CUI_ICON_PALETTE,.variant=CUI_BUTTON_PRIMARY,.disabled=busy)){ext_theme_index=ext_detail.themes[0].index;ext_extra(false);}
+        }
+    }
+    if(!installed){
+        ext_card_begin(ui);
+        set_section_header(ui,CUI_ICON_INFO,"What Folio uses from extensions","Folio reads extensions; it does not run the VS Code API.");
+        set_row_begin(ui,"Color themes","Converted to a Folio theme, including editor and syntax colors.");cui_badge(ui,"Supported",.tone=CUI_TONE_SUCCESS,.size=CUI_SIZE_SM);set_row_end(ui);
+        set_row_begin(ui,"Languages","File detection, comments, strings and keywords taken from the grammar.");cui_badge(ui,"Basic",.tone=CUI_TONE_INFO,.size=CUI_SIZE_SM);set_row_end(ui);
+        set_row_begin(ui,"Commands","Node.js runs only for commands you trust, with your privileges.");cui_badge(ui,"Opt-in",.tone=CUI_TONE_WARNING,.size=CUI_SIZE_SM);set_row_end(ui);
+        set_row_begin(ui,"Webviews, debuggers, language servers","Not available in Folio.");cui_badge(ui,"Not supported",.size=CUI_SIZE_SM);set_row_end(ui);
+        cui_box_end(ui);
+        return;
+    }
+    if(!ext_detail.loaded){cui_row(ui,.gap=8,.align=CUI_ALIGN_CENTER,.pad_y=10){cui_spinner(ui,16);cui_text(ui,"Reading the extension manifest",.color=CUI_COLOR_TEXT_SECONDARY);}return;}
+    /* Overview */
+    ext_card_begin(ui);
+    set_section_header(ui,CUI_ICON_PACKAGE,"Overview",NULL);
+    if(ext_detail.publisher[0]){set_row_begin(ui,"Publisher",NULL);cui_text(ui,ext_detail.publisher,.color=CUI_COLOR_TEXT_SECONDARY,.nowrap=true);set_row_end(ui);}
+    set_row_begin(ui,"Runtime",strstr(ext_detail.runtime,"Node")?"Has JavaScript. Folio never starts it on its own.":"Only data: themes, languages, snippets.");cui_badge(ui,ext_detail.runtime[0]?ext_detail.runtime:"Declarative",.tone=strstr(ext_detail.runtime,"Node")?CUI_TONE_WARNING:CUI_TONE_SUCCESS,.size=CUI_SIZE_SM);set_row_end(ui);
+    if(ext_detail.license[0]){set_row_begin(ui,"License",NULL);cui_text(ui,ext_detail.license,.color=CUI_COLOR_TEXT_SECONDARY,.nowrap=true);set_row_end(ui);}
+    cui_box_end(ui);
+    /* Themes */
+    if(ext_detail.theme_n){
+        ext_card_begin(ui);
+        char d[96];snprintf(d,sizeof d,"%d color theme%s. Applying one replaces the current Folio theme.",ext_detail.theme_n,ext_detail.theme_n==1?"":"s");
+        set_section_header(ui,CUI_ICON_PALETTE,"Color themes",d);
+        for(int i=0;i<ext_detail.theme_n;i++){
+            ExtTheme *t=&ext_detail.themes[i];cui_push_id_int(ui,i);
+            set_row_begin(ui,t->label,t->light?"Light":"Dark");
+            bool current=!strcmp(theme.name,t->label);
+            if(current)cui_badge(ui,"Active",.tone=CUI_TONE_ACCENT,.size=CUI_SIZE_SM);
+            else if(cui_button(ui,"Apply",.size=CUI_SIZE_SM,.disabled=busy)){ext_theme_index=t->index;ext_extra(false);}
+            set_row_end(ui);cui_pop_id(ui);
+        }
+        cui_box_end(ui);
+    }
+    /* Languages */
+    if(ext_detail.lang_n){
+        ext_card_begin(ui);
+        set_section_header(ui,CUI_ICON_TYPE,"Languages","File detection and basic highlighting. Built-in languages keep Folio's own rules.");
+        for(int i=0;i<ext_detail.lang_n;i++){
+            ExtLang *l=&ext_detail.langs[i];cui_push_id_int(ui,i);
+            char d[140];snprintf(d,sizeof d,"%s%s",l->exts[0]?"Files: ":"No file extensions",l->exts);
+            set_row_begin(ui,l->name[0]?l->name:l->id,d);
+            if(!strcmp(l->state,"enabled"))cui_badge(ui,"Highlighting on",.tone=CUI_TONE_SUCCESS,.dot=true,.size=CUI_SIZE_SM);
+            else if(!strcmp(l->state,"built in"))cui_badge(ui,"Built in",.tone=CUI_TONE_INFO,.size=CUI_SIZE_SM);
+            else if(l->exts[0]&&cui_button(ui,"Enable",.size=CUI_SIZE_SM,.disabled=busy))ext_request("languages",ext_selected);
+            set_row_end(ui);cui_pop_id(ui);
+        }
+        cui_box_end(ui);
+    }
+    /* Commands */
+    if(ext_detail.cmd_n){
+        ext_card_begin(ui);
+        set_section_header(ui,CUI_ICON_TERMINAL,"Commands","Runs in Node.js with your user privileges. It is not a sandbox.");
+        set_row_begin(ui,"Trust this extension","Required before each run.");cui_switch(ui,"",&ext_trust);set_row_end(ui);
+        int shown=tiny?6:ext_detail.cmd_n;
+        for(int i=0;i<ext_detail.cmd_n&&i<shown;i++){
+            ExtCmd *c=&ext_detail.cmds[i];cui_push_id_int(ui,i);
+            set_row_begin(ui,c->title,c->id);
+            if(cui_button(ui,"Run",.icon=CUI_ICON_PLAY,.size=CUI_SIZE_SM,.disabled=busy||!ext_trust,.tooltip=ext_trust?"Run in Node.js":"Turn on Trust first")){ext_copy(ext_command,sizeof ext_command,c->id);ext_extra(true);}
+            set_row_end(ui);cui_pop_id(ui);
+        }
+        cui_box_end(ui);
+    }
+    if(!ext_detail.theme_n&&!ext_detail.lang_n&&!ext_detail.cmd_n)
+        cui_text(ui,"This extension contributes nothing Folio can use yet (no themes, languages or commands).",.color=CUI_COLOR_TEXT_SECONDARY);
+}
 static void extensions_workspace(cui_ctx*ui){
- if(!ext_loaded){ext_loaded=true;ext_request("list",NULL);}
- cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.pad=responsive_tiny()?10:14,.gap=10,.bg=CUI_COLOR_SURFACE_MUTED,){
-  cui_row(ui,.gap=8){cui_heading(ui,"Extensions",2);cui_spacer(ui);if(cui_button(ui,responsive_tiny()?"Back":"Back to editor",.icon=CUI_ICON_ARROW_LEFT))ext_open=false;}
-  static float ratio=.40f;
-  cui_scroll(ui,.id="extensions-scroll",.height=CUI_FILL){
-  cui_split(ui,responsive_narrow()?"extensions-workspace-stacked":"extensions-workspace",&ratio,.vertical=responsive_narrow(),.height=responsive_narrow()?CUI_PX(1100):CUI_FILL,.min_first=responsive_narrow()?210:230,.min_second=responsive_narrow()?240:260){
-   cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.bg=CUI_COLOR_SURFACE_MUTED,.pad=12,.gap=8){
-    cui_heading(ui,"Marketplace",3);cui_secondary(ui,"Open VSX  /  VSIX compatible");cui_search(ui,"ext-query",ext_query,sizeof ext_query,.placeholder="Search extensions");
-    cui_row(ui,.gap=6){if(cui_button(ui,"Search",.icon=CUI_ICON_SEARCH,.variant=CUI_BUTTON_PRIMARY)&&ext_query[0])ext_request("search",ext_query);if(cui_button(ui,"Installed",.icon=CUI_ICON_PACKAGE))ext_request("list",NULL);}
-    if(cui_button(ui,"Install from VSIX",.icon=CUI_ICON_DOWNLOAD))ext_picker=true;
-    if(ext_job.pid)cui_secondary(ui,"Working...");else if(ext_job.exit_code)cui_secondary(ui,"Operation failed; see output below.");
-    cui_scroll(ui,.id="extension-results",.gap=6){const char *p=ext_job.output;int row=0;while(*p){const char *end=strchr(p,'\n');size_t n=end?(size_t)(end-p):strlen(p);char label[512];if(n>=sizeof label)n=sizeof label-1;memcpy(label,p,n);label[n]=0;cui_push_id_int(ui,row++);if(cui_list_item(ui,label)){size_t k=strcspn(label," \t");if(k>0&&k<sizeof ext_id&&strchr(label,'.')){memcpy(ext_id,label,k);ext_id[k]=0;}}cui_pop_id(ui);if(!end)break;p=end+1;}}
-   }
-   cui_split_next(ui);
-   cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.bg=CUI_COLOR_SURFACE_MUTED,.pad=16,.gap=12){
-    cui_heading(ui,"Extension details",2);cui_input(ui,"ext-id",ext_id,sizeof ext_id,.placeholder="publisher.extension");
-    cui_secondary(ui,"Select a result or enter its extension ID.");
-    cui_row(ui,.gap=8){if(cui_button(ui,"Install",.icon=CUI_ICON_DOWNLOAD,.variant=CUI_BUTTON_PRIMARY)&&ext_id[0])ext_request("download",ext_id);if(cui_button(ui,"Remove",.icon=CUI_ICON_TRASH_2)&&ext_id[0])ext_request("remove",ext_id);}
-    cui_heading(ui,"Compatibility",3);cui_row(ui,.gap=6){cui_text(ui,"VSIX",.font=CUI_FONT_MEDIUM);cui_text(ui,"Open VSX",.font=CUI_FONT_MEDIUM);cui_text(ui,"Themes",.font=CUI_FONT_MEDIUM);}cui_secondary(ui,"Theme conversion and explicit trusted JS command execution are available through the extension CLI. Full VS Code API, TextMate and webviews are not implemented.");
-    if(cui_button(ui,"Inspect installed extension")&&ext_id[0])ext_request("inspect",ext_id);
-    if(cui_button(ui,"Apply first color theme")&&ext_id[0])ext_extra(false);
-    cui_heading(ui,"Runtime",3);cui_input(ui,"extension-command",ext_command,sizeof ext_command,.placeholder="Extension command ID");cui_checkbox(ui,"Trust this code (full user privileges)",&ext_trust);if(cui_button(ui,"Run command",.icon=CUI_ICON_PLAY)&&ext_trust)ext_extra(true);cui_secondary(ui,"Node.js starts only for explicitly trusted commands. Not a security sandbox.");
-    if(!ext_tool[0])cui_secondary(ui,"Extension manager missing. Reinstall Folio or run from the source build.");
-   }
-  }
-  }
- }
+    if(!ext_loaded){ext_loaded=true;ext_request("ls",NULL);}
+    bool tiny=responsive_tiny(),narrow=responsive_narrow();
+    cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=0,.bg=CUI_COLOR_BACKGROUND){
+        /* Header */
+        cui_row(ui,.pad_x=tiny?12:24,.pad_y=tiny?10:14,.gap=12,.align=CUI_ALIGN_CENTER){
+            cui_column(ui,.gap=2){
+                cui_text(ui,"Extensions",.font=CUI_FONT_MEDIUM,.size=20,.nowrap=true);
+                if(!narrow)cui_text(ui,"Themes and languages from Open VSX or a VSIX file. Nothing runs at idle.",.size=FOLIO_TYPE_CAPTION+1,.color=CUI_COLOR_TEXT_SECONDARY,.nowrap=true);
+            }
+            cui_spacer(ui);
+            if(cui_button(ui,tiny?"":"Install VSIX",.icon=CUI_ICON_DOWNLOAD,.tooltip="Install a .vsix file from disk"))ext_picker=true;
+            if(cui_button(ui,tiny?"":"Done",.icon=CUI_ICON_CHECK,.variant=CUI_BUTTON_PRIMARY,.tooltip="Back to the editor"))ext_open=false;
+        }
+        cui_separator(ui);
+        if(ext_message[0]){
+            cui_row(ui,.pad_x=tiny?12:24,.pad_y=8,.gap=8,.align=CUI_ALIGN_CENTER,.bg=CUI_COLOR_SURFACE_RAISED){
+                cui_text(ui,ext_message_error?CUI_ICON_CIRCLE_ALERT:CUI_ICON_CHECK,.font=CUI_FONT_ICONS,.size=14,.color=ext_message_error?CUI_COLOR_DANGER:CUI_COLOR_SUCCESS);
+                cui_text(ui,ext_message,.width=CUI_FILL);
+                if(cui_icon_button(ui,CUI_ICON_X,.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST,.tooltip="Dismiss"))ext_message[0]=0;
+            }
+            cui_separator(ui);
+        }
+        static float ratio=.42f;
+        cui_split(ui,narrow?"ext-split-stacked":"ext-split",&ratio,.vertical=narrow,.min_first=narrow?200:300,.min_second=narrow?220:360){
+            /* List */
+            cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=0,.bg=CUI_COLOR_SURFACE_MUTED){
+                cui_column(ui,.pad=tiny?8:14,.gap=10){
+                    static const char *const tabs[]={"Marketplace","Installed"};
+                    int before=ext_tab;cui_segmented(ui,"ext-tabs",tabs,2,&ext_tab,.full_width=true);
+                    if(before!=ext_tab&&ext_tab==1)ext_request("ls",NULL);
+                    if(ext_tab==0){
+                        cui_row(ui,.gap=8,.align=CUI_ALIGN_CENTER){
+                            bool enter=(cui_search(ui,"ext-query",ext_query,sizeof ext_query,.placeholder="Search Open VSX",.width=CUI_FILL)&CUI_SUBMITTED)!=0;
+                            bool searching=ext_job.pid&&!strcmp(ext_action,"records-search");
+                            if((cui_button(ui,tiny?"":"Search",.icon=CUI_ICON_SEARCH,.variant=CUI_BUTTON_PRIMARY,.disabled=!ext_query[0]||searching)||enter)&&ext_query[0]&&!searching){
+                                ext_copy(ext_searched_for,sizeof ext_searched_for,ext_query);ext_result_n=0;ext_request("records-search",ext_query);}
+                        }
+                    }else{
+                        char count[64];snprintf(count,sizeof count,"%d installed",ext_row_n);
+                        cui_row(ui,.gap=8,.align=CUI_ALIGN_CENTER){cui_text(ui,count,.color=CUI_COLOR_TEXT_SECONDARY,.width=CUI_FILL);if(cui_icon_button(ui,CUI_ICON_REFRESH_CW,.size=CUI_SIZE_SM,.variant=CUI_BUTTON_GHOST,.tooltip="Reload"))ext_request("ls",NULL);}
+                    }
+                }
+                cui_separator(ui);
+                cui_scroll(ui,.id="ext-list",.width=CUI_FILL,.height=CUI_FILL){
+                    cui_column(ui,.width=CUI_FILL,.pad=tiny?4:8,.gap=2){ext_list_rows(ui);}
+                }
+            }
+            cui_split_next(ui);
+            cui_scroll(ui,.id="ext-details",.width=CUI_FILL,.height=CUI_FILL){
+                cui_column(ui,.width=CUI_FILL,.max_width=760,.pad_x=tiny?12:28,.pad_y=tiny?12:22,.gap=16){ext_details(ui);}
+            }
+        }
+    }
 }
 static void git_detail(const char *hash){
  char context[PATH+80];
@@ -2102,8 +2454,8 @@ static void frame(cui_ctx*ui,void*user){(void)user;double started=perf_profile?p
  cui_row(ui,.width=CUI_FILL,.height=CUI_FILL,.gap=0){cui_column(ui,.width=CUI_PX(responsive_tiny()?44:(rail_expanded?FOLIO_UI_RAIL_WIDTH_EXPANDED:FOLIO_UI_RAIL_WIDTH)),.height=CUI_FILL,.bg=CUI_RGB(theme.c[TH_RAIL]),.pad_x=0,.pad_y=responsive_tiny()?5:8,.gap=responsive_short()?3:6,){
  if(rail_icon(ui,"explorer",CUI_ICON_FOLDER,"Explorer",!settings_open&&a.sidebar&&!search_panel&&!graph_open&&!ext_open)){settings_open=false;a.sidebar=ext_open||graph_open||search_panel||!a.sidebar;ext_open=false;graph_open=false;search_panel=false;collab_open=false;}
  if(rail_icon(ui,"search",CUI_ICON_SEARCH,"Search",!settings_open&&a.sidebar&&search_panel&&!graph_open&&!ext_open)){settings_open=false;a.sidebar=ext_open||graph_open||!search_panel||!a.sidebar;ext_open=false;graph_open=false;search_panel=true;collab_open=false;}
- if(rail_icon(ui,"git",CUI_ICON_GIT_BRANCH,"Source Control",graph_open)){settings_open=false;ext_open=false;if(graph_open)graph_open=false;else {git_panel_loaded=false;graph_start();}}
- if(rail_icon(ui,"extensions",CUI_ICON_PACKAGE,"Extensions",ext_open)){settings_open=false;ext_open=!ext_open;graph_open=false;}
+ if(rail_icon(ui,"git",CUI_ICON_GIT_BRANCH,"Source Control",graph_open&&!settings_open)){settings_open=false;ext_open=false;if(graph_open)graph_open=false;else {git_panel_loaded=false;graph_start();}}
+ if(rail_icon(ui,"extensions",CUI_ICON_PACKAGE,"Extensions",ext_open&&!settings_open)){settings_open=false;ext_open=!ext_open;graph_open=false;}
  if(rail_icon(ui,"run",CUI_ICON_PLAY,"Run",output_panel)){output_panel=true;build_run(true);}
  if(rail_icon(ui,"agent",CUI_ICON_SPARKLES,"AI Agent",agent_open))agent_toggle();
 
@@ -2154,4 +2506,10 @@ static void configure_render_profile(void){
     setenv("CUI_RENDERER","software",1);
 #endif
 }
-int main(int argc,char**argv){{char exe[PATH];ssize_t n=readlink("/proc/self/exe",exe,sizeof exe-1);if(n>0){exe[n]=0;char *q=strrchr(exe,'/');if(q){*q=0;q=strrchr(exe,'/');if(q){*q=0;size_t k=strlen(exe);const char suffix[]="/extensions/folio-ext.py";if(k+sizeof suffix<=sizeof ext_tool){memcpy(ext_tool,exe,k);memcpy(ext_tool+k,suffix,sizeof suffix);if(access(ext_tool,R_OK))ext_tool[0]=0;}}}}if(!ext_tool[0]&&access("/usr/share/folio/extensions/folio-ext.py",R_OK)==0)strcpy(ext_tool,"/usr/share/folio/extensions/folio-ext.py");}if(ws_init(&workspace_search))return 1;if(pv_init(&preview_worker)){ws_destroy(&workspace_search);return 1;}perf_profile=getenv("FOLIO_PROFILE")!=NULL;perf_focus=getenv("FOLIO_FOCUS_TEST")!=NULL;a.sidebar=true;a.dark=true;a.split=.21f;settings_load();configure_render_profile();collab_init();keys_load();theme_builtin(&theme,a.dark?FOLIO_THEME_DEFAULT_DARK:1);const char*home=getenv("HOME");if(home){int n=snprintf(theme_path,sizeof theme_path,"%s/.folio-theme.json",home);if(n<0||n>=PATH)theme_path[0]=0;else if(theme_load(&theme,theme_path)==0)a.dark=theme.dark;}session_init();{char ap[PATH]="";const char*xdg=getenv("XDG_CONFIG_HOME");if(xdg&&xdg[0])snprintf(ap,sizeof ap,"%s/folio/agent.json",xdg);else if(home)snprintf(ap,sizeof ap,"%s/.config/folio/agent.json",home);agent_init(&agent,ap[0]?ap:NULL);agent.host=(AgentHost){agent_path_dirty,agent_file_written,NULL};}status("Ready");if(!getcwd(root,sizeof root))strcpy(root,".");if(argc==1&&!strcmp(base(root),"build")){char *slash=strrchr(root,'/');if(slash&&slash!=root)*slash=0;}reload_custom_languages(false);session_prepare(argc==1);for(int i=1;i<argc;i++){struct stat st;if(!stat(argv[i],&st)&&S_ISDIR(st.st_mode)){if(argv[i][0]=='/')snprintf(root,sizeof root,"%s",argv[i]);else {char cwd[PATH];if(getcwd(cwd,sizeof cwd)){int n=snprintf(root,sizeof root,"%s/%s",cwd,argv[i]);if(n<0||n>=PATH)strcpy(root,cwd);}}}else load(argv[i]);}int window_width=1440,window_height=900;{const char*w=getenv("FOLIO_WINDOW_WIDTH"),*h=getenv("FOLIO_WINDOW_HEIGHT");if(w)window_width=clamp(atoi(w),360,7680);if(h)window_height=clamp(atoi(h),320,4320);}int rc=cui_app_run(&(cui_app_desc){.title="Folio 2.5.4",.app_id="folio",.theme=a.dark?CUI_THEME_DARK:CUI_THEME_LIGHT,.continuous=getenv("FOLIO_CONTINUOUS")!=NULL,.no_vsync=getenv("FOLIO_NO_VSYNC")!=NULL,.width=window_width,.height=window_height,.min_width=360,.min_height=320,.accent=CUI_ACCENT_BLUE},frame,&a);advanced_sync();folio_collab_client_close(&collab_client);job_stop(&ext_job);if(ext_theme_file[0])unlink(ext_theme_file);job_stop(&graph_job);job_stop(&git_info);job_stop(&ext_job);job_stop(&git_status_job);job_stop(&git_branches_job);agent_free(&agent);advanced_cleanup();terminal_ui_close_all();rename_clear();pv_destroy(&preview_worker);ws_destroy(&workspace_search);language_reset();persist_theme();settings_save();if(!session_save()&&!session_save_disabled)fprintf(stderr,"Could not save Folio session recovery data\n");job_stop(&job);for(int i=0;i<a.n;i++)free(a.d[i].code);index_clear();if(build_path[0])unlink(build_path);return rc;}
+int main(int argc,char**argv){{char exe[PATH];
+#if defined(__APPLE__)
+ uint32_t exe_cap=sizeof exe;ssize_t n=_NSGetExecutablePath(exe,&exe_cap)==0?(ssize_t)strlen(exe):-1;
+#else
+ ssize_t n=readlink("/proc/self/exe",exe,sizeof exe-1);
+#endif
+if(n>0){exe[n]=0;char *q=strrchr(exe,'/');if(q){*q=0;q=strrchr(exe,'/');if(q){*q=0;size_t k=strlen(exe);const char suffix[]="/extensions/folio-ext.py";if(k+sizeof suffix<=sizeof ext_tool){memcpy(ext_tool,exe,k);memcpy(ext_tool+k,suffix,sizeof suffix);if(access(ext_tool,R_OK))ext_tool[0]=0;}}}}if(!ext_tool[0]&&access("/usr/share/folio/extensions/folio-ext.py",R_OK)==0)strcpy(ext_tool,"/usr/share/folio/extensions/folio-ext.py");}if(ws_init(&workspace_search))return 1;if(pv_init(&preview_worker)){ws_destroy(&workspace_search);return 1;}perf_profile=getenv("FOLIO_PROFILE")!=NULL;perf_focus=getenv("FOLIO_FOCUS_TEST")!=NULL;a.sidebar=true;a.dark=true;a.split=.21f;settings_load();configure_render_profile();collab_init();keys_load();theme_builtin(&theme,a.dark?FOLIO_THEME_DEFAULT_DARK:1);const char*home=getenv("HOME");if(home){int n=snprintf(theme_path,sizeof theme_path,"%s/.folio-theme.json",home);if(n<0||n>=PATH)theme_path[0]=0;else if(theme_load(&theme,theme_path)==0)a.dark=theme.dark;}session_init();{char ap[PATH]="";const char*xdg=getenv("XDG_CONFIG_HOME");if(xdg&&xdg[0])snprintf(ap,sizeof ap,"%s/folio/agent.json",xdg);else if(home)snprintf(ap,sizeof ap,"%s/.config/folio/agent.json",home);agent_init(&agent,ap[0]?ap:NULL);agent.host=(AgentHost){agent_path_dirty,agent_file_written,NULL};}status("Ready");if(!getcwd(root,sizeof root))strcpy(root,".");if(argc==1&&!strcmp(base(root),"build")){char *slash=strrchr(root,'/');if(slash&&slash!=root)*slash=0;}reload_custom_languages(false);session_prepare(argc==1);for(int i=1;i<argc;i++){struct stat st;if(!stat(argv[i],&st)&&S_ISDIR(st.st_mode)){if(argv[i][0]=='/')snprintf(root,sizeof root,"%s",argv[i]);else {char cwd[PATH];if(getcwd(cwd,sizeof cwd)){int n=snprintf(root,sizeof root,"%s/%s",cwd,argv[i]);if(n<0||n>=PATH)strcpy(root,cwd);}}}else load(argv[i]);}int window_width=1440,window_height=900;{const char*w=getenv("FOLIO_WINDOW_WIDTH"),*h=getenv("FOLIO_WINDOW_HEIGHT");if(w)window_width=clamp(atoi(w),360,7680);if(h)window_height=clamp(atoi(h),320,4320);}int rc=cui_app_run(&(cui_app_desc){.title="Folio 2.6.0",.app_id="folio",.theme=a.dark?CUI_THEME_DARK:CUI_THEME_LIGHT,.continuous=getenv("FOLIO_CONTINUOUS")!=NULL,.no_vsync=getenv("FOLIO_NO_VSYNC")!=NULL,.width=window_width,.height=window_height,.min_width=360,.min_height=320,.accent=CUI_ACCENT_BLUE},frame,&a);advanced_sync();folio_collab_client_close(&collab_client);job_stop(&ext_job);if(ext_theme_file[0])unlink(ext_theme_file);job_stop(&graph_job);job_stop(&git_info);job_stop(&ext_job);job_stop(&git_status_job);job_stop(&git_branches_job);agent_free(&agent);advanced_cleanup();terminal_ui_close_all();rename_clear();pv_destroy(&preview_worker);ws_destroy(&workspace_search);language_reset();persist_theme();settings_save();if(!session_save()&&!session_save_disabled)fprintf(stderr,"Could not save Folio session recovery data\n");job_stop(&job);for(int i=0;i<a.n;i++)free(a.d[i].code);index_clear();if(build_path[0])unlink(build_path);return rc;}
