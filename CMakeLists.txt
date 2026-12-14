@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(folio VERSION 2.5.4 LANGUAGES C)
+project(folio VERSION 2.6.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -25,6 +25,11 @@ if(FOLIO_ULTRALITE AND NOT FOLIO_ULTRALITE_PRIVATE_SDL)
     "FOLIO_ULTRALITE requires the private static SDL build. "
     "Use scripts/build-ultralite.sh, which sets "
     "FOLIO_ULTRALITE_PRIVATE_SDL=ON and SDL2_DIR.")
+endif()
+
+if(APPLE)
+  # BSD and Darwin extensions (strcasecmp, forkpty, ...) next to POSIX.
+  add_compile_definitions(_DARWIN_C_SOURCE)
 endif()
 
 find_package(Threads REQUIRED)

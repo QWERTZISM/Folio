@@ -39,7 +39,14 @@ enum {
     FLAG_NO_ESCAPE = 1u << 13,
     FLAG_NO_ESCAPE_BACKTICK = 1u << 14,
     FLAG_LINE_COMMENT_AT_START = 1u << 15,
-    FLAG_PLAIN = 1u << 16
+    FLAG_PLAIN = 1u << 16,
+    /* Document (prose) languages; all imply FLAG_MARKDOWN's scanner. */
+    FLAG_DOC_EQ_HEADINGS = 1u << 17,   /* = Title (AsciiDoc, Typst) */
+    FLAG_DOC_STAR_HEADINGS = 1u << 18, /* * Title (Org) */
+    FLAG_DOC_ORG = 1u << 19,           /* #+KEYWORD, =code=, ~code~, [[links]] */
+    FLAG_DOC_RST = 1u << 20,           /* .. directive::, ``code``, underlines */
+    FLAG_DOC_TEXTILE = 1u << 21,       /* h1. Title, bc. blocks */
+    FLAG_DOC_HASH_FUNCS = 1u << 22     /* #func(...) calls (Typst) */
 };
 
 #define MAX_LINE_COMMENTS 3
@@ -147,6 +154,9 @@ static const char *const COMMON_CONSTANTS =
 #define STR_RUBY {{"\"","\""},{"'","'"},{"`","`"}}
 #define STR_CMAKE {{"\"","\""}}
 
+#define KW_MARKUP_TAGS KW_HTML " template slot component"
+
+
 /*
  * Field order: mode, name, id, extensions, filenames, keywords, types,
  * constants, classic, line comments, block comments, strings, flags.
@@ -156,22 +166,22 @@ static const Language BUILTINS[] = {
     {0,"Auto","auto",NULL,NULL,NULL,NULL,NULL,"text",LINE_NONE,BLOCK_NONE,STR_NONE,FLAG_PLAIN,0,{0},0},
     {1,"C","c","c h i","",KW_C,TY_C,NULL,"c",LINE_C,BLOCK_C,STR_C,FLAG_PREPROCESSOR|FLAG_CHAR_LITERAL,0,{0},0},
     {2,"C++","cpp","cpp cxx cc cp c++ hpp hh hxx h++ ixx cppm cxxm","",KW_C " class namespace public private protected virtual friend template typename new delete this operator try catch throw using constexpr noexcept nullptr static_assert concept requires",TY_C " string vector map unordered_map set unordered_set shared_ptr unique_ptr weak_ptr optional variant",NULL,"cpp",LINE_C,BLOCK_C,{{"R\"("," )\""},{"\"","\""},{"'","'"}},FLAG_PREPROCESSOR|FLAG_CHAR_LITERAL,0,{0},0},
-    {3,"Python","python","py pyw pyi","",KW_PY,TY_PY,"True False None","python",LINE_HASH,BLOCK_NONE,STR_PY,0,0,{0},0},
+    {3,"Python","python","py pyw pyi pyx pxd gyp gypi smk","SConstruct SConscript Snakefile wscript",KW_PY,TY_PY,"True False None","python",LINE_HASH,BLOCK_NONE,STR_PY,0,0,{0},0},
     {4,"JavaScript","javascript","js mjs cjs jsx","",KW_JS,TY_JS,"true false null undefined NaN Infinity","js",LINE_C,BLOCK_C,STR_JS,FLAG_ANNOTATIONS,0,{0},0},
     {5,"TypeScript","typescript","ts mts cts tsx d.ts","",KW_JS " interface type enum namespace declare abstract readonly keyof infer is satisfies",TY_JS,NULL,"ts",LINE_C,BLOCK_C,STR_JS,FLAG_ANNOTATIONS,0,{0},0},
     {6,"Rust","rust","rs","",KW_RUST,TY_RUST,"true false None Some Ok Err","rust",LINE_C,BLOCK_C,STR_RUST,FLAG_CHAR_LITERAL|FLAG_ANNOTATIONS,0,{0},0},
     {7,"Go","go","go","go.mod go.sum go.work",KW_GO,TY_GO,"true false nil iota","go",LINE_C,BLOCK_C,STR_GO,FLAG_CHAR_LITERAL|FLAG_NO_ESCAPE_BACKTICK,0,{0},0},
-    {8,"JSON","json","json jsonc json5 geojson ipynb webmanifest","composer.json package.json tsconfig.json",NULL,NULL,"true false null","json",LINE_NONE,BLOCK_NONE,STR_DQ,FLAG_JSON,0,{0},0},
-    {9,"Shell","shellscript","sh bash zsh ksh mksh ash dash",".bashrc .zshrc .profile .bash_profile .zprofile PKGBUILD",KW_SHELL,NULL,"true false","shell",LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES,0,{0},0},
+    {8,"JSON","json","json jsonc json5 jsonl ndjson geojson topojson ipynb webmanifest har avsc sarif","composer.json package.json tsconfig.json .babelrc .eslintrc .prettierrc .swcrc .stylelintrc .watchmanconfig flake.lock",NULL,NULL,"true false null","json",LINE_NONE,BLOCK_NONE,STR_DQ,FLAG_JSON,0,{0},0},
+    {9,"Shell","shellscript","sh bash zsh ksh mksh ash dash",".bashrc .zshrc .zshenv .zlogin .zlogout .profile .bash_profile .bash_aliases .bash_logout .zprofile .xinitrc .xprofile .xsession PKGBUILD APKBUILD makepkg.conf",KW_SHELL,NULL,"true false","shell",LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES,0,{0},0},
     {10,"HTML","html","html htm xhtml shtml","",KW_HTML,NULL,NULL,NULL,LINE_NONE,BLOCK_HTML,STR_DQ_SQ,FLAG_MARKUP,0,{0},0},
     {11,"CSS","css","css","",KW_CSS,NULL,NULL,NULL,LINE_NONE,BLOCK_C,STR_DQ_SQ,FLAG_CSS|FLAG_HYPHEN_IDENT,0,{0},0},
     {12,"Markdown","markdown","md markdown mdx mkd","README CHANGELOG",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_HTML,STR_NONE,FLAG_MARKDOWN,0,{0},0},
     {13,"Java","java","java","",KW_JAVA,"String Integer Long Double Float Boolean Byte Short Character Object List Map Set Optional",NULL,NULL,LINE_C,BLOCK_C,STR_C,FLAG_ANNOTATIONS|FLAG_CHAR_LITERAL,0,{0},0},
     {14,"PHP","php","php php3 php4 php5 phps phtml","",KW_PHP,"int float string bool array object iterable callable mixed void never",NULL,NULL,{"//","#"},BLOCK_C,STR_PHP,FLAG_VARIABLES,0,{0},0},
-    {15,"Ruby","ruby","rb rake gemspec ru rabl jbuilder","Gemfile Rakefile Podfile Brewfile Vagrantfile",KW_RUBY,NULL,"true false nil self",NULL,LINE_HASH,{{"=begin","=end"}},STR_RUBY,FLAG_VARIABLES|FLAG_ANNOTATIONS,0,{0},0},
+    {15,"Ruby","ruby","rb rake gemspec ru rabl jbuilder thor podspec","Gemfile Rakefile Podfile Brewfile Vagrantfile Fastfile Appfile Dangerfile Guardfile Berksfile Capfile",KW_RUBY,NULL,"true false nil self",NULL,LINE_HASH,{{"=begin","=end"}},STR_RUBY,FLAG_VARIABLES|FLAG_ANNOTATIONS,0,{0},0},
     {16,"Lua","lua","lua","",KW_LUA,NULL,"true false nil",NULL,LINE_DASH,BLOCK_LUA,STR_LUA,0,0,{0},0},
     {17,"SQL","sql","sql ddl dml","",KW_SQL,TY_SQL,"null true false","sql",LINE_DASH,BLOCK_C,STR_SQL,FLAG_CASE_INSENSITIVE,0,{0},0},
-    {18,"YAML","yaml","yaml yml",".yamllint",KW_YAML,NULL,"true false null yes no on off",NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_KEY_VALUE|FLAG_HYPHEN_IDENT,0,{0},0},
+    {18,"YAML","yaml","yaml yml",".yamllint .clang-format .clang-tidy .clangd .gemrc .travis.yml CITATION.cff yarn.lock pnpm-lock.yaml",KW_YAML,NULL,"true false null yes no on off",NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_KEY_VALUE|FLAG_HYPHEN_IDENT,0,{0},0},
     {19,"Nix","nix","nix","flake.nix default.nix shell.nix",KW_NIX,NULL,"true false null",NULL,LINE_HASH,BLOCK_C,{{"''","''"},{"\"","\""}},FLAG_HYPHEN_IDENT,0,{0},0},
     {20,"Plain text","plaintext","txt text log","LICENSE COPYING NOTICE AUTHORS",NULL,NULL,NULL,"text",LINE_NONE,BLOCK_NONE,STR_NONE,FLAG_PLAIN,0,{0},0},
     {21,"Generic","generic",NULL,NULL,COMMON_KEYWORDS,COMMON_TYPES,COMMON_CONSTANTS,NULL,{"//","#"},BLOCK_C,STR_JS,FLAG_ANNOTATIONS|FLAG_VARIABLES,0,{0},0},
@@ -189,7 +199,7 @@ static const Language BUILTINS[] = {
     {33,"V","v","v vsh vv","v.mod", "module import pub mut const struct enum interface union type fn return if else for in match select defer go spawn unsafe shared atomic lock rlock asm sizeof typeof is as or else true false none", "int i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 bool string rune byte void",NULL,NULL,LINE_C,BLOCK_C,STR_DQ_SQ,FLAG_ANNOTATIONS,0,{0},0},
     {34,"Odin","odin","odin","", "package import foreign proc struct enum union bit_field bit_set map dynamic distinct typeid using when where if else for switch case break continue fallthrough return defer do in not_in cast transmute auto_cast context nil true false", "bool b8 b16 b32 b64 int i8 i16 i32 i64 i128 uint u8 u16 u32 u64 u128 uintptr f16 f32 f64 string cstring rune byte",NULL,NULL,LINE_C,BLOCK_C,{{"\"","\""},{"'","'"},{"`","`"}},FLAG_ANNOTATIONS|FLAG_CHAR_LITERAL|FLAG_NO_ESCAPE_BACKTICK,0,{0},0},
     {35,"Perl","perl","pl pm perl t","Makefile.PL Build.PL", "sub my our local state use no package return if elsif else unless while until for foreach next last redo goto die warn print say given when default try catch finally require import bless ref scalar keys values push pop shift unshift split join map grep sort reverse length substr index sprintf chomp defined undef wantarray caller",NULL,NULL,NULL,LINE_HASH,{{"=pod","=cut"}},STR_DQ_SQ,FLAG_VARIABLES,0,{0},0},
-    {36,"R","r","r rmd qmd","DESCRIPTION NAMESPACE", "if else repeat while function for in next break TRUE FALSE NULL Inf NaN NA NA_integer_ NA_real_ NA_complex_ NA_character_ library require attach detach source setwd getwd print cat paste paste0 sprintf length nrow ncol dim names colnames rownames apply lapply sapply vapply mapply tapply data.frame matrix list vector factor",NULL,"TRUE FALSE NULL Inf NaN NA",NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,0,0,{0},0},
+    {36,"R","r","r rprofile","DESCRIPTION NAMESPACE", "if else repeat while function for in next break TRUE FALSE NULL Inf NaN NA NA_integer_ NA_real_ NA_complex_ NA_character_ library require attach detach source setwd getwd print cat paste paste0 sprintf length nrow ncol dim names colnames rownames apply lapply sapply vapply mapply tapply data.frame matrix list vector factor",NULL,"TRUE FALSE NULL Inf NaN NA",NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,0,0,{0},0},
     {37,"Julia","julia","jl","Project.toml Manifest.toml", "baremodule begin break catch const continue do else elseif end export false finally for function global if import let local macro module mutable primitive quote return struct true try using where while abstract type isa in", "Int Int8 Int16 Int32 Int64 Int128 UInt UInt8 UInt16 UInt32 UInt64 UInt128 Float16 Float32 Float64 Bool Char String Symbol Array Dict Set Tuple NamedTuple Vector Matrix",NULL,NULL,LINE_HASH,{{"#=","=#"}},{{"\"\"\"","\"\"\""},{"\"","\""},{"'","'"}},FLAG_ANNOTATIONS|FLAG_CHAR_LITERAL,0,{0},0},
     {38,"MATLAB","matlab","m","", "function end if elseif else for while switch case otherwise try catch return break continue global persistent classdef properties methods events enumeration arguments parfor spmd",NULL,"true false pi inf nan eps",NULL,LINE_PERCENT,{{"%{","%}"}},STR_DQ_SQ,0,0,{0},0},
     {39,"Tcl","tcl","tcl tk exp","", "proc set unset variable global upvar if elseif else switch foreach while for break continue return catch error throw try finally namespace eval variable array dict list lappend lindex llength lrange lreplace lsearch lset lsort string expr format scan regexp regsub subst uplevel info rename",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ,FLAG_VARIABLES,0,{0},0},
@@ -199,16 +209,16 @@ static const Language BUILTINS[] = {
     {43,"OCaml","ocaml","ml mli mly mll","dune dune-project", "and as assert asr begin class constraint do done downto else end exception external false for fun function functor if in include inherit initializer land lazy let lor lsl lsr lxor match method mod module mutable new nonrec object of open or private rec sig struct then to true try type val virtual when while with", "int float bool char string unit list array option result ref",NULL,NULL,LINE_NONE,BLOCK_OCAML,STR_C,FLAG_PRIME_IDENT|FLAG_CHAR_LITERAL,0,{0},0},
     {44,"F#","fsharp","fs fsx fsi","", "abstract and as assert base begin class default delegate do done downcast downto elif else end exception extern false finally fixed for fun function global if in inherit inline interface internal lazy let match member module mutable namespace new null of open or override private public rec return sig static struct then to true try type unit upcast use val void when while with yield async await", "int int64 float double decimal bool char string unit list array option Result Async Task",NULL,NULL,LINE_C,BLOCK_OCAML,{{"\"\"\"","\"\"\""},{"\"","\""},{"'","'"}},FLAG_ANNOTATIONS|FLAG_CHAR_LITERAL,0,{0},0},
     {45,"Clojure","clojure","clj cljs cljc edn","project.clj deps.edn bb.edn", "def defn defmacro defmethod defmulti defprotocol defrecord deftype fn let if do quote var recur throw try catch finally loop recur new set monitor-enter monitor-exit ns in-ns require import refer use alias declare",NULL,"true false nil",NULL,LINE_SEMI,BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
-    {46,"Lisp","lisp","lisp lsp cl el scm ss rkt",".emacs init.el", "defun defmacro defvar defparameter defconstant let let* lambda if cond case when unless progn prog1 prog2 loop do dolist dotimes return block tagbody go catch throw unwind-protect handler-case restart-case quote quasiquote unquote setq setf incf decf push pop car cdr cons list append mapcar apply funcall",NULL,"t nil true false",NULL,LINE_SEMI,BLOCK_LISP,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
-    {47,"Scheme","scheme","scm ss rkt sld sls","", "define lambda let let* letrec if cond case when unless begin set quote quasiquote unquote unquote-splicing define-record-type define-syntax syntax-rules import export library",NULL,"#t #f true false",NULL,LINE_SEMI,{{"#|","|#"}},STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {46,"Lisp","lisp","lisp lsp cl el",".emacs init.el", "defun defmacro defvar defparameter defconstant let let* lambda if cond case when unless progn prog1 prog2 loop do dolist dotimes return block tagbody go catch throw unwind-protect handler-case restart-case quote quasiquote unquote setq setf incf decf push pop car cdr cons list append mapcar apply funcall",NULL,"t nil true false",NULL,LINE_SEMI,BLOCK_LISP,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {47,"Scheme","scheme","scm ss sld sls","", "define lambda let let* letrec if cond case when unless begin set quote quasiquote unquote unquote-splicing define-record-type define-syntax syntax-rules import export library",NULL,"#t #f true false",NULL,LINE_SEMI,{{"#|","|#"}},STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
     {48,"Solidity","solidity","sol","foundry.toml hardhat.config.js", "pragma solidity contract interface library abstract is function modifier event error struct enum mapping address payable public private internal external view pure virtual override immutable constant returns return if else for while do break continue try catch emit revert require assert assembly unchecked new delete type", "address bool string bytes byte int uint int8 int16 int32 int64 int128 int256 uint8 uint16 uint32 uint64 uint128 uint256",NULL,NULL,LINE_C,BLOCK_C,STR_DQ_SQ,FLAG_ANNOTATIONS,0,{0},0},
-    {49,"XML","xml","xml xsd xsl xslt svg rss atom plist storyboard xib csproj fsproj vbproj props targets config nuspec resx","",KW_HTML,NULL,NULL,NULL,LINE_NONE,BLOCK_HTML,STR_DQ_SQ,FLAG_MARKUP,0,{0},0},
+    {49,"XML","xml","xml xsd xsl xslt svg rss atom plist storyboard xib csproj fsproj vbproj vcxproj props targets config nuspec resx xaml axaml wxs wxi kml gpx xliff xlf mxml tmx tld dtd ent mod opml wsdl xul fxml","",KW_HTML,NULL,NULL,NULL,LINE_NONE,BLOCK_HTML,STR_DQ_SQ,FLAG_MARKUP,0,{0},0},
     {50,"SCSS","scss","scss","",KW_CSS " if else for each while function mixin include extend return content use forward at-root debug warn error",NULL,"true false null",NULL,LINE_C,BLOCK_C,STR_DQ_SQ,FLAG_CSS|FLAG_HYPHEN_IDENT|FLAG_VARIABLES,0,{0},0},
     {51,"Less","less","less","",KW_CSS " when each",NULL,"true false",NULL,LINE_C,BLOCK_C,STR_DQ_SQ,FLAG_CSS|FLAG_HYPHEN_IDENT|FLAG_VARIABLES,0,{0},0},
     {52,"Sass","sass","sass","",KW_CSS " if else for each while function mixin include extend return content use forward",NULL,"true false null",NULL,LINE_C,BLOCK_C,STR_DQ_SQ,FLAG_CSS|FLAG_HYPHEN_IDENT|FLAG_VARIABLES,0,{0},0},
-    {53,"TOML","toml","toml","Cargo.toml pyproject.toml Pipfile",NULL,NULL,"true false",NULL,LINE_HASH,BLOCK_NONE,{{"\"\"\"","\"\"\""},{"'''","'''"},{"\"","\""},{"'","'"}},FLAG_KEY_VALUE|FLAG_HYPHEN_IDENT,0,{0},0},
+    {53,"TOML","toml","toml","Cargo.toml Cargo.lock pyproject.toml poetry.lock uv.lock Pipfile rustfmt.toml .rustfmt.toml taplo.toml",NULL,NULL,"true false",NULL,LINE_HASH,BLOCK_NONE,{{"\"\"\"","\"\"\""},{"'''","'''"},{"\"","\""},{"'","'"}},FLAG_KEY_VALUE|FLAG_HYPHEN_IDENT,0,{0},0},
     {54,"INI","ini","ini cfg conf properties editorconfig gitconfig gitmodules npmrc yarnrc",".editorconfig .gitconfig .gitmodules .npmrc .yarnrc",NULL,NULL,"true false yes no on off",NULL,{";","#"},BLOCK_NONE,STR_DQ_SQ,FLAG_KEY_VALUE|FLAG_HYPHEN_IDENT,0,{0},0},
-    {55,"Dockerfile","dockerfile","dockerfile containerfile","Dockerfile Containerfile", "FROM RUN CMD LABEL MAINTAINER EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES,0,{0},0},
+    {55,"Dockerfile","dockerfile","dockerfile containerfile","Dockerfile Containerfile Earthfile", "FROM RUN CMD LABEL MAINTAINER EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES,0,{0},0},
     {56,"Makefile","makefile","mk mak makefile","Makefile makefile GNUmakefile", "ifeq ifneq ifdef ifndef else endif define endef export unexport override private public static target-specific .PHONY .SUFFIXES .DEFAULT .PRECIOUS .INTERMEDIATE .SECONDARY .SECONDEXPANSION .DELETE_ON_ERROR .IGNORE .LOW_RESOLUTION_TIME .SILENT .EXPORT_ALL_VARIABLES .NOTPARALLEL .ONESHELL .POSIX",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
     {57,"CMake","cmake","cmake","CMakeLists.txt", "cmake_minimum_required project add_executable add_library target_link_libraries target_include_directories target_compile_options target_compile_definitions find_package find_library find_path find_program set unset option if elseif else endif foreach endforeach while endwhile function endfunction macro endmacro return break continue include install message configure_file file list string math",NULL,"ON OFF TRUE FALSE YES NO",NULL,LINE_HASH,{{"#[[","]]" }},STR_CMAKE,FLAG_VARIABLES,0,{0},0},
     {58,"Terraform","terraform","tf tfvars hcl","", "terraform provider resource data module variable output locals moved import check removed for_each count depends_on lifecycle provisioner connection backend required_providers required_version", "string number bool list map set object tuple any",NULL,NULL,{"#","//"},BLOCK_C,STR_DQ,FLAG_KEY_VALUE|FLAG_HYPHEN_IDENT,0,{0},0},
@@ -225,7 +235,7 @@ static const Language BUILTINS[] = {
     {69,"VHDL","vhdl","vhd vhdl","", "entity architecture component port generic map signal variable constant type subtype function procedure process begin end if then elsif else case when loop for while return exit next wait assert report severity library use package body configuration context generate record array range downto to is of in out inout buffer linkage", "bit bit_vector boolean character integer natural positive real string time std_logic std_logic_vector unsigned signed",NULL,NULL,LINE_DASH,BLOCK_C,STR_DQ_SQ,FLAG_CASE_INSENSITIVE|FLAG_CHAR_LITERAL,0,{0},0},
     {70,"Ada","ada","adb ads ada","", "abort abs abstract accept access aliased all and array at begin body case constant declare delay delta digits do else elsif end entry exception exit for function generic goto if in interface is limited loop mod new not null of or others out overriding package pragma private procedure protected raise range record rem renames requeue return reverse select separate some subtype synchronized tagged task terminate then type until use when while with xor", "Integer Natural Positive Float Boolean Character String Duration",NULL,NULL,LINE_DASH,BLOCK_NONE,STR_C,FLAG_CASE_INSENSITIVE|FLAG_CHAR_LITERAL,0,{0},0},
     {71,"Fortran","fortran","f for f77 f90 f95 f03 f08 f18","", "program module subroutine function end contains use implicit none integer real double precision complex logical character parameter dimension allocatable pointer target intent in out inout optional save data common equivalence external intrinsic call return if then else elseif endif do while enddo select case endselect where elsewhere endwhere allocate deallocate open close read write print format stop pause cycle exit",NULL,"true false",NULL,LINE_BANG,BLOCK_NONE,STR_DQ_SQ,FLAG_CASE_INSENSITIVE,0,{0},0},
-    {72,"Pascal","pascal","pas pp inc dpr dpk lpr","", "program unit interface implementation uses type var const procedure function begin end if then else case of for to downto do while repeat until with record object class interface property inherited nil true false div mod and or not xor shl shr in is as try except finally raise at on", "Integer Cardinal Int64 UInt64 Real Double Single Extended Boolean Char String AnsiString WideString UnicodeString Pointer TObject",NULL,NULL,LINE_C,{{"{","}"},{"(*","*)"}},STR_DQ_SQ,FLAG_CASE_INSENSITIVE|FLAG_NO_ESCAPE,0,{0},0},
+    {72,"Pascal","pascal","pas lpr lfm","", "program unit interface implementation uses type var const procedure function begin end if then else case of for to downto do while repeat until with record object class interface property inherited nil true false div mod and or not xor shl shr in is as try except finally raise at on", "Integer Cardinal Int64 UInt64 Real Double Single Extended Boolean Char String AnsiString WideString UnicodeString Pointer TObject",NULL,NULL,LINE_C,{{"{","}"},{"(*","*)"}},STR_DQ_SQ,FLAG_CASE_INSENSITIVE|FLAG_NO_ESCAPE,0,{0},0},
     {73,"COBOL","cobol","cob cbl cpy","", "IDENTIFICATION DIVISION PROGRAM-ID ENVIRONMENT DATA PROCEDURE WORKING-STORAGE SECTION PERFORM IF ELSE END-IF EVALUATE WHEN OTHER MOVE COMPUTE ADD SUBTRACT MULTIPLY DIVIDE DISPLAY ACCEPT CALL RETURN STOP RUN PIC VALUE OCCURS REDEFINES FILE FD SELECT ASSIGN ORGANIZATION ACCESS RECORD KEY",NULL,NULL,NULL,{"*>","*"},BLOCK_NONE,STR_DQ_SQ,FLAG_CASE_INSENSITIVE|FLAG_HYPHEN_IDENT|FLAG_LINE_COMMENT_AT_START,0,{0},0},
     {74,"Visual Basic","vb","vb vbs bas cls frm","", "Dim As Integer Long Double Single Boolean String Object Variant Const Public Private Protected Friend Shared Static ReadOnly WriteOnly Property Get Set End If Then Else ElseIf Select Case For Each Next While Wend Do Loop Until Exit Return Function Sub Class Module Interface Enum Structure Namespace Imports Inherits Implements Overrides Overloads MustInherit NotInheritable Shadows WithEvents Handles RaiseEvent AddHandler RemoveHandler Try Catch Finally Throw Using SyncLock",NULL,"True False Nothing",NULL,{"'","REM ","rem "},BLOCK_NONE,STR_DQ,FLAG_CASE_INSENSITIVE|FLAG_LINE_COMMENT_AT_START,0,{0},0},
     {75,"Prolog","prolog","pl pro prolog","", "module use_module dynamic multifile discontiguous initialization meta_predicate predicate_property assert asserta assertz retract retractall clause call once repeat fail true false is mod rem div abs max min sqrt sin cos tan exp log random write read nl get_char put_char open close",NULL,"true false fail",NULL,LINE_PERCENT,BLOCK_C,STR_DQ_SQ,0,0,{0},0},
@@ -239,8 +249,8 @@ static const Language BUILTINS[] = {
     {83,"Meson","meson","meson","meson.build meson_options.txt", "project executable library static_library shared_library both_libraries jar test benchmark install_data install_subdir configure_file custom_target generator run_target subdir subproject dependency find_program get_option option if elif else endif foreach endforeach break continue and or not in",NULL,"true false",NULL,LINE_HASH,BLOCK_NONE,{{"'''","'''"},{"\"","\""},{"'","'"}},0,0,{0},0},
     {84,"Nginx","nginx","nginx conf","nginx.conf mime.types fastcgi_params proxy_params", "server location upstream listen server_name root index try_files rewrite return proxy_pass proxy_set_header fastcgi_pass fastcgi_param include access_log error_log ssl_certificate ssl_certificate_key gzip gzip_types client_max_body_size keepalive_timeout sendfile tcp_nopush tcp_nodelay types_hash_max_size",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
     {85,"Diff","diff","diff patch rej","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,STR_NONE,FLAG_DIFF,0,{0},0},
-    {86,"LaTeX","latex","tex sty cls bib ltx","", "documentclass usepackage begin end section subsection subsubsection chapter part paragraph title author date maketitle tableofcontents label ref cite bibliography bibliographystyle include input includegraphics item textbf textit emph underline href url footnote caption centering",NULL,NULL,NULL,LINE_PERCENT,BLOCK_NONE,{{"$","$"}},0,0,{0},0},
-    {87,"reStructuredText","restructuredtext","rst rest","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,{{"``","``"}},FLAG_MARKDOWN,0,{0},0},
+    {86,"LaTeX","latex","tex sty cls ltx dtx ins","", "documentclass usepackage begin end section subsection subsubsection chapter part paragraph title author date maketitle tableofcontents label ref cite bibliography bibliographystyle include input includegraphics item textbf textit emph underline href url footnote caption centering",NULL,NULL,NULL,LINE_PERCENT,BLOCK_NONE,{{"$","$"}},0,0,{0},0},
+    {87,"reStructuredText","restructuredtext","rst rest","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,{{"``","``"}},FLAG_MARKDOWN|FLAG_DOC_RST,0,{0},0},
     {88,"CSV","csv","csv tsv psv","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,STR_DQ,0,0,{0},0},
     {89,"JSONC","jsonc","jsonc","settings.json keybindings.json launch.json tasks.json",NULL,NULL,"true false null",NULL,LINE_C,BLOCK_C,STR_DQ,FLAG_JSON,0,{0},0},
     {90,"Haxe","haxe","hx hxsl","", KW_JAVA " typedef enum abstract macro dynamic inline override public private static function var final",NULL,NULL,NULL,LINE_C,BLOCK_C,STR_DQ_SQ,FLAG_ANNOTATIONS,0,{0},0},
@@ -293,7 +303,107 @@ static const Language BUILTINS[] = {
     {137,"Cue","cue","cue","", "package import for in if let", "bool string bytes int float number null",NULL,NULL,LINE_C,BLOCK_NONE,{{"\"\"\"","\"\"\""},{"\"","\""}},FLAG_ANNOTATIONS,0,{0},0},
     {138,"Jsonnet","jsonnet","jsonnet libsonnet","", "local function if then else for in import importstr importbin error assert tailstrict",NULL,"true false null self super",NULL,{"//","#"},BLOCK_C,{{"|||","|||"},{"\"","\""},{"'","'"}},0,0,{0},0},
     {139,"Dhcpd","dhcpd","conf","dhcpd.conf", "subnet netmask range option host group shared-network pool class subclass failover peer primary secondary authoritative not authoritative default-lease-time max-lease-time fixed-address hardware ethernet filename next-server",NULL,NULL,NULL,LINE_HASH,BLOCK_C,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
-    {140,"Apache","apache","conf htaccess",".htaccess httpd.conf apache2.conf", "ServerName ServerAlias DocumentRoot Directory DirectoryIndex Options AllowOverride Require Order Allow Deny RewriteEngine RewriteRule RewriteCond ProxyPass ProxyPassReverse VirtualHost Listen LoadModule Include IncludeOptional ErrorLog CustomLog LogLevel SSLEngine SSLCertificateFile SSLCertificateKeyFile",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0}
+    {140,"Apache","apache","conf htaccess",".htaccess httpd.conf apache2.conf", "ServerName ServerAlias DocumentRoot Directory DirectoryIndex Options AllowOverride Require Order Allow Deny RewriteEngine RewriteRule RewriteCond ProxyPass ProxyPassReverse VirtualHost Listen LoadModule Include IncludeOptional ErrorLog CustomLog LogLevel SSLEngine SSLCertificateFile SSLCertificateKeyFile",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {141,"Gleam","gleam","gleam","gleam.toml","as assert auto case const delegate derive echo else fn if implement import let macro opaque panic pub test todo type use","Int Float String Bool List Result Option Nil BitArray Dict","True False Nil Ok Error",NULL,LINE_C,BLOCK_NONE,STR_DQ,0,0,{0},0},
+    {142,"Mojo","mojo","mojo \xf0\x9f\x94\xa5","",KW_PY " fn var let struct trait alias owned borrowed inout raises capturing comptime ref mut out",TY_PY " Int Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64 Float16 Float32 Float64 Bool String SIMD DType List Dict Tensor","True False None",NULL,LINE_HASH,BLOCK_NONE,STR_PY,FLAG_ANNOTATIONS,0,{0},0},
+    {143,"Hare","hare","ha","","abort alloc append as assert break case const continue def defer delete else enum export fn for free if is insert len let match nullable offset return size static switch type union use vaarg vaend vastart yield","bool done f32 f64 i8 i16 i32 i64 int never null opaque rune size str u8 u16 u32 u64 uint uintptr valist void","true false null",NULL,LINE_C,BLOCK_NONE,STR_JS,FLAG_ANNOTATIONS|FLAG_CHAR_LITERAL,0,{0},0},
+    {144,"Janet","janet","janet jdn","project.janet","def defn defn- defmacro defmacro- var fn do if when unless cond case match let loop each for while break set quote quasiquote unquote splice try error import use",NULL,"true false nil",NULL,LINE_HASH,BLOCK_NONE,{{"``","``"},{"\"","\""}},FLAG_HYPHEN_IDENT,0,{0},0},
+    {145,"Fennel","fennel","fnl","","fn lambda let local var set global macro macros if when do while for each icollect collect accumulate faccumulate match case import-macros require include values doto",NULL,"true false nil",NULL,LINE_SEMI,BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {146,"Racket","racket","rkt rktl rktd scrbl","info.rkt","define define-values define-syntax define-syntax-rule lambda let let* letrec let-values if cond case when unless begin set! quote quasiquote unquote require provide module module+ struct match for for/list for/fold for/vector parameterize with-handlers raise",NULL,"#t #f #true #false null empty",NULL,LINE_SEMI,BLOCK_LISP,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {147,"Raku","raku","raku rakumod rakutest rakudoc p6 pm6 pl6 nqp","META6.json","my our has state constant sub method submethod multi proto only class role grammar module package unit token rule regex use need import require if elsif else unless with orwith without for loop while until repeat given when default return take gather do try CATCH CONTROL die fail last next redo is does but and or not","Int Num Rat Str Bool Array Hash List Seq Map Set Bag Any Mu Cool Block Code","True False Nil Empty",NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {148,"Vala","vala","vala vapi","","abstract as async base break case catch class const construct continue default delegate delete do dynamic else enum errordomain extern false finally for foreach get if in inline interface internal is lock namespace new null out override owned private protected public ref return set signal sizeof static struct switch this throw throws true try typeof unowned using var virtual void weak while yield","bool char uchar int uint short ushort long ulong int8 int16 int32 int64 uint8 uint16 uint32 uint64 float double string unichar size_t ssize_t",NULL,NULL,LINE_C,BLOCK_C,{{"\"\"\"","\"\"\""},{"\"","\""},{"'","'"}},FLAG_ANNOTATIONS|FLAG_CHAR_LITERAL|FLAG_PREPROCESSOR,0,{0},0},
+    {149,"Ballerina","ballerina","bal","Ballerina.toml","import public private function returns return if else foreach while do break continue match type record object service resource remote isolated transactional final const var check checkpanic trap fail error panic worker fork wait lock transaction retry rollback commit from where select let on equals join limit order by ascending descending","int float decimal string boolean byte json xml map table stream future handle any anydata never readonly","true false null",NULL,LINE_C,BLOCK_NONE,{{"`","`"},{"\"","\""}},FLAG_ANNOTATIONS,0,{0},0},
+    {150,"Roc","roc","roc","","app platform package module interface exposes imports provides requires packages generates if then else when is as expect dbg crash import exposing","Str Num I8 I16 I32 I64 I128 U8 U16 U32 U64 U128 F32 F64 Dec Bool List Dict Set Result Task",NULL,NULL,LINE_HASH,BLOCK_NONE,{{"\"\"\"","\"\"\""},{"\"","\""},{"'","'"}},FLAG_CHAR_LITERAL,0,{0},0},
+    {151,"Koka","koka","kk","","fun fn val var effect handler handle with match if then elif else return import module pub abstract struct type alias interface ctl final raw mask override named scoped linear rec co con inline noinline extern","int float64 bool char string list maybe either exn div ndet io total pure console","True False Nothing Just",NULL,LINE_C,BLOCK_C,STR_C,FLAG_CHAR_LITERAL|FLAG_PRIME_IDENT,0,{0},0},
+    {152,"Unison","unison","u","","ability structural unique type use namespace match with cases if then else let handle where do","Nat Int Float Boolean Text Char Bytes List Optional Request","true false",NULL,LINE_DASH,BLOCK_HASKELL,STR_DQ,FLAG_PRIME_IDENT,0,{0},0},
+    {153,"Hy","hy","hy","","defn defmacro defclass fn setv let if when unless cond do for while break continue import require try except finally raise return yield with quote quasiquote unquote and or not in is",NULL,"True False None",NULL,LINE_SEMI,BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {154,"Q#","qsharp","qs","qsharp.json","namespace open operation function body adjoint controlled auto distribute invert intrinsic let set mutable use borrow within apply if elif else for while repeat until fixup return fail is new newtype import export","Unit Int BigInt Double Bool String Qubit Result Pauli Range","true false One Zero PauliI PauliX PauliY PauliZ",NULL,LINE_C,BLOCK_NONE,STR_DQ,FLAG_ANNOTATIONS,0,{0},0},
+    {155,"Kusto (KQL)","kusto","kql csl kusto","","let where project project-away project-rename extend summarize by count distinct take top limit sort order asc desc join kind on union render as parse evaluate mv-expand make-series range invoke between in has contains startswith endswith and or not datatable materialize","bool datetime dynamic guid int long real string timespan decimal","true false null",NULL,LINE_C,BLOCK_NONE,STR_DQ_SQ,FLAG_CASE_INSENSITIVE|FLAG_HYPHEN_IDENT,0,{0},0},
+    {156,"PromQL","promql","promql","","by without on ignoring group_left group_right offset bool and or unless sum min max avg group stddev stdvar count count_values bottomk topk quantile rate irate increase delta idelta deriv histogram_quantile label_replace label_join absent time vector scalar",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_JS,0,0,{0},0},
+    {157,"AutoHotkey","autohotkey","ahk ahkl","","if else loop while until for in break continue return goto gosub try catch finally throw global local static class extends new Send SendInput Sleep MsgBox Run WinActivate WinWait IfWinActive Hotkey SetTimer Gui",NULL,"true false",NULL,{";"},BLOCK_C,STR_DQ,FLAG_CASE_INSENSITIVE|FLAG_VARIABLES,0,{0},0},
+    {158,"AppleScript","applescript","applescript scpt","","tell end on to if then else repeat while until with times from by return set get copy of in is not and or contains try error considering ignoring script property global local my me it",NULL,"true false missing value",NULL,{"--","#"},BLOCK_OCAML,STR_DQ,FLAG_CASE_INSENSITIVE,0,{0},0},
+    {159,"Gherkin","gherkin","feature","","Feature Background Scenario Outline Examples Given When Then And But Rule Example Scenarios Template Ability Business Need",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,{{"\"\"\"","\"\"\""},{"\"","\""}},FLAG_ANNOTATIONS,0,{0},0},
+    {160,"Thrift","thrift","thrift","","namespace include cpp_include typedef enum struct union exception service extends oneway throws required optional const senum","bool byte i8 i16 i32 i64 double string binary list set map void",NULL,NULL,{"//","#"},BLOCK_C,STR_DQ_SQ,0,0,{0},0},
+    {161,"Cap'n Proto","capnp","capnp","","struct union enum interface group annotation const using import extends namespace","Void Bool Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64 Float32 Float64 Text Data List AnyPointer","true false void",NULL,LINE_HASH,BLOCK_NONE,STR_DQ,FLAG_ANNOTATIONS,0,{0},0},
+    {162,"FlatBuffers","flatbuffers","fbs","","namespace include attribute table struct enum union root_type file_identifier file_extension rpc_service","bool byte ubyte short ushort int uint long ulong float double int8 uint8 int16 uint16 int32 uint32 int64 uint64 float32 float64 string",NULL,NULL,LINE_C,BLOCK_C,STR_DQ,0,0,{0},0},
+    {163,"Smithy","smithy","smithy","smithy-build.json","namespace use metadata service operation resource structure union list map set string blob boolean byte short integer long float double bigInteger bigDecimal timestamp document enum intEnum apply with for input output errors",NULL,"true false null",NULL,LINE_C,BLOCK_NONE,{{"\"\"\"","\"\"\""},{"\"","\""}},FLAG_ANNOTATIONS,0,{0},0},
+    {164,"Puppet","puppet","pp epp","Puppetfile","class define node include require contain inherits if elsif else unless case default and or in function type plan apply attr private resource notify subscribe before ensure present absent file package service exec user group",NULL,"true false undef",NULL,LINE_HASH,BLOCK_C,STR_DQ_SQ,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {165,"Just","just","just","justfile Justfile .justfile","alias export import mod set if else unset",NULL,"true false",NULL,LINE_HASH,BLOCK_NONE,{{"'''","'''"},{"\"\"\"","\"\"\""},{"\"","\""},{"'","'"}},FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {166,"Ninja","ninja","ninja","build.ninja","rule build default pool subninja include command depfile deps description generator restat rspfile rspfile_content",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_NONE,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {167,"Kconfig","kconfig","kconfig","Kconfig Config.in","config menuconfig choice endchoice comment menu endmenu if endif source mainmenu bool tristate string hex int default depends on select imply visible range help prompt option modules",NULL,"y n m",NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {168,"Device Tree","devicetree","dts dtsi dtso overlay","","compatible reg status interrupts interrupt-parent clocks clock-names pinctrl-names pinctrl-0 gpios label model chosen aliases memory cpus",NULL,"okay disabled",NULL,LINE_C,BLOCK_C,STR_DQ,FLAG_PREPROCESSOR|FLAG_HYPHEN_IDENT,0,{0},0},
+    {169,"Linker Script","linkerscript","ld lds","","ENTRY SECTIONS MEMORY OUTPUT_FORMAT OUTPUT_ARCH INCLUDE INPUT GROUP PROVIDE PROVIDE_HIDDEN KEEP ALIGN SIZEOF ADDR LOADADDR ORIGIN LENGTH ASSERT DISCARD AT",NULL,NULL,NULL,LINE_NONE,BLOCK_C,STR_DQ,0,0,{0},0},
+    {170,"LLVM IR","llvm","ll","","define declare global constant private internal external linkonce weak common appending dllimport dllexport hidden protected default unnamed_addr align alloca load store getelementptr call ret br switch phi select icmp fcmp add sub mul sdiv udiv srem urem fadd fsub fmul fdiv and or xor shl lshr ashr trunc zext sext fptrunc fpext bitcast inttoptr ptrtoint to label type attributes metadata nsw nuw inbounds tail","void i1 i8 i16 i32 i64 i128 half float double ptr label metadata",NULL,NULL,{";"},BLOCK_NONE,STR_DQ,FLAG_VARIABLES,0,{0},0},
+    {171,"WebAssembly Text","wat","wat wast","","module func param result local global table memory elem data start type import export call call_indirect return if then else end block loop br br_if br_table drop select unreachable nop mut offset","i32 i64 f32 f64 v128 funcref externref anyfunc",NULL,NULL,{";;"},{{"(;",";)"}},STR_DQ,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {172,"Pkl","pkl","pkl","PklProject","amends import extends module open abstract local hidden fixed const typealias class function let when is as new for in if else throw trace read output","Any Boolean Int Float Number String Duration DataSize List Set Map Listing Mapping Dynamic Typed Null","true false null",NULL,LINE_C,BLOCK_C,{{"\"\"\"","\"\"\""},{"\"","\""}},FLAG_ANNOTATIONS,0,{0},0},
+    {173,"KDL","kdl","kdl","",NULL,NULL,"#true #false #null true false null",NULL,LINE_C,BLOCK_C,{{"r#\"","\"#"},{"\"","\""}},FLAG_HYPHEN_IDENT,0,{0},0},
+    {174,"HJSON","hjson","hjson","",NULL,NULL,"true false null",NULL,{"#","//"},BLOCK_C,{{"'''","'''"},{"\"","\""},{"'","'"}},FLAG_KEY_VALUE,0,{0},0},
+    {175,"RON","ron","ron","",NULL,NULL,"true false Some None",NULL,LINE_C,BLOCK_C,STR_RUST,FLAG_CHAR_LITERAL,0,{0},0},
+    {176,"Dhall","dhall","dhall","","let in if then else as using merge missing with forall toMap showConstructor assert","Bool Natural Integer Double Text List Optional Type Kind Sort","True False None Some",NULL,LINE_DASH,BLOCK_HASKELL,{{"''","''"},{"\"","\""}},FLAG_HYPHEN_IDENT,0,{0},0},
+    {177,"Typst","typst","typ typst","",NULL,NULL,NULL,NULL,LINE_C,BLOCK_C,STR_DQ,FLAG_MARKDOWN|FLAG_DOC_EQ_HEADINGS|FLAG_DOC_HASH_FUNCS,0,{0},0},
+    {178,"AsciiDoc","asciidoc","adoc asciidoc asc","",NULL,NULL,NULL,NULL,LINE_C,BLOCK_NONE,STR_NONE,FLAG_MARKDOWN|FLAG_DOC_EQ_HEADINGS|FLAG_LINE_COMMENT_AT_START,0,{0},0},
+    {179,"Org","org","org","",NULL,NULL,NULL,NULL,{"# "},BLOCK_NONE,STR_NONE,FLAG_MARKDOWN|FLAG_DOC_STAR_HEADINGS|FLAG_DOC_ORG,0,{0},0},
+    {180,"Textile","textile","textile","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,STR_NONE,FLAG_MARKDOWN|FLAG_DOC_TEXTILE,0,{0},0},
+    {181,"Perl POD","pod","pod","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,STR_NONE,FLAG_MARKDOWN,0,{0},0},
+    {182,"Roff (man)","roff","roff troff man mdoc ms me 1 2 3 4 5 6 7 8 9","",NULL,NULL,NULL,NULL,{".\\\"","'\\\""},BLOCK_NONE,STR_NONE,FLAG_MARKDOWN|FLAG_LINE_COMMENT_AT_START,0,{0},0},
+    {183,"Texinfo","texinfo","texi texinfo txi","","node chapter section subsection subsubsection unnumbered appendix top menu end example lisp smallexample display quotation itemize enumerate table item code var samp file kbd key emph strong ref xref pxref uref url cindex findex vindex include setfilename settitle copying titlepage bye",NULL,NULL,NULL,{"@c ","@comment "},BLOCK_NONE,STR_NONE,FLAG_LINE_COMMENT_AT_START,0,{0},0},
+    {184,"BibTeX","bibtex","bib bibtex","","article book booklet conference inbook incollection inproceedings manual mastersthesis misc phdthesis proceedings techreport unpublished online string preamble comment",NULL,NULL,NULL,LINE_PERCENT,BLOCK_NONE,{{"{","}"},{"\"","\""}},FLAG_CASE_INSENSITIVE|FLAG_KEY_VALUE,0,{0},0},
+    {185,"Mermaid","mermaid","mmd mermaid","","graph flowchart sequenceDiagram classDiagram stateDiagram stateDiagram-v2 erDiagram journey gantt pie quadrantChart requirementDiagram gitGraph mindmap timeline sankey-beta xychart-beta block-beta subgraph end participant actor loop alt else opt par and rect note over left right of as title section direction TB TD BT RL LR class click style linkStyle classDef",NULL,NULL,NULL,{"%%"},BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {186,"PlantUML","plantuml","puml plantuml iuml pu","","startuml enduml startmindmap endmindmap startgantt endgantt actor participant boundary control entity database collections queue usecase class interface abstract enum annotation package namespace node folder frame cloud component artifact rectangle note end as of on left right top bottom over alt else opt loop par break critical group ref activate deactivate destroy return skinparam title header footer legend",NULL,NULL,NULL,{"'"},{{"/'","'/"}},STR_DQ,FLAG_ANNOTATIONS|FLAG_HYPHEN_IDENT,0,{0},0},
+    {187,"Graphviz (DOT)","dot","dot gv","","graph digraph subgraph node edge strict label shape color style rankdir rank fontname fontsize fillcolor penwidth arrowhead arrowtail dir splines",NULL,NULL,NULL,{"//","#"},BLOCK_C,STR_DQ,FLAG_CASE_INSENSITIVE,0,{0},0},
+    {188,"HTTP","http","http rest","","GET POST PUT PATCH DELETE HEAD OPTIONS CONNECT TRACE HTTP",NULL,NULL,NULL,{"#","//"},BLOCK_NONE,STR_DQ,FLAG_KEY_VALUE|FLAG_HYPHEN_IDENT|FLAG_VARIABLES,0,{0},0},
+    {189,"Pug","pug","pug jade","",KW_MARKUP_TAGS " include extends block append prepend mixin if else unless case when default each while",NULL,"true false null",NULL,LINE_C,BLOCK_NONE,STR_JS,FLAG_HYPHEN_IDENT|FLAG_VARIABLES,0,{0},0},
+    {190,"Haml","haml","haml","",KW_MARKUP_TAGS,NULL,"true false nil",NULL,{"-#","/"},BLOCK_NONE,STR_RUBY,FLAG_HYPHEN_IDENT|FLAG_VARIABLES|FLAG_LINE_COMMENT_AT_START,0,{0},0},
+    {191,"Slim","slim","slim","",KW_MARKUP_TAGS " doctype",NULL,"true false nil",NULL,{"/"},BLOCK_NONE,STR_RUBY,FLAG_HYPHEN_IDENT|FLAG_VARIABLES|FLAG_LINE_COMMENT_AT_START,0,{0},0},
+    {192,"Liquid","liquid","liquid","","if elsif else endif unless endunless case when endcase for endfor in break continue cycle tablerow endtablerow assign capture endcapture increment decrement include render section layout raw endraw comment endcomment liquid echo with as",NULL,"true false nil empty blank",NULL,LINE_NONE,{{"{% comment %}","{% endcomment %}"},{"<!--","-->"}},STR_DQ_SQ,0,0,{0},0},
+    {193,"Nunjucks","nunjucks","njk nunjucks","","if elif else endif for in endfor set endset block endblock extends include import from as macro endmacro call endcall filter endfilter raw endraw",NULL,"true false none null",NULL,LINE_NONE,{{"{#","#}"}},STR_DQ_SQ,0,0,{0},0},
+    {194,"Blade","blade","blade.php","",KW_PHP " extends section endsection yield include if elseif else endif foreach endforeach for endfor while endwhile unless endunless isset empty auth guest csrf method component endcomponent slot endslot stack push endpush props",NULL,"true false null",NULL,LINE_NONE,{{"{{--","--}}"},{"<!--","-->"}},STR_PHP,FLAG_VARIABLES|FLAG_ANNOTATIONS,0,{0},0},
+    {195,"EJS","ejs","ejs","",KW_JS,TY_JS,"true false null undefined",NULL,LINE_C,{{"<%#","%>"},{"<!--","-->"}},STR_JS,FLAG_ANNOTATIONS,0,{0},0},
+    {196,"templ","templ","templ","",KW_GO " templ css script",TY_GO,"true false nil",NULL,LINE_C,BLOCK_C,STR_GO,FLAG_ANNOTATIONS|FLAG_NO_ESCAPE_BACKTICK,0,{0},0},
+    {197,"Nushell","nushell","nu","config.nu env.nu","def def-env export extern module use let let-env mut const if else match for in loop while break continue return try catch alias source overlay hide where each select get length sort-by group-by","int float string bool date duration filesize list record table closure nothing any binary","true false null",NULL,LINE_HASH,BLOCK_NONE,{{"`","`"},{"\"","\""},{"'","'"}},FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {198,"Elvish","elvish","elv","rc.elv","var set del fn if elif else while for try catch finally break continue return use and or coalesce pragma",NULL,"$true $false $nil",NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {199,"C Shell","csh","csh tcsh",".cshrc .tcshrc .login .logout","if then else endif foreach end while switch case breaksw endsw default goto set setenv unset unsetenv alias source exit shift echo",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_VARIABLES,0,{0},0},
+    {200,"Luau","luau","luau","",KW_LUA " continue export type typeof","number string boolean nil any never unknown thread buffer","true false nil",NULL,LINE_DASH,BLOCK_LUA,{{"`","`"},{"[[","]]"},{"\"","\""},{"'","'"}},0,0,{0},0},
+    {201,"MoonScript","moonscript","moon","","class extends with using import export from local if then else elseif unless switch when for in while do return break continue and or not super self",NULL,"true false nil",NULL,LINE_DASH,BLOCK_NONE,STR_LUA,FLAG_VARIABLES,0,{0},0},
+    {202,"Teal","teal","tl","tlconfig.lua",KW_LUA " record enum interface global type is as where","number integer string boolean nil any thread","true false nil",NULL,LINE_DASH,BLOCK_LUA,STR_LUA,0,0,{0},0},
+    {203,"Wren","wren","wren","","as break class construct continue else false for foreign if import in is null return static super this true var while","Fiber Fn List Map Num Object Range Sequence String System","true false null",NULL,LINE_C,BLOCK_C,{{"\"\"\"","\"\"\""},{"\"","\""}},FLAG_VARIABLES,0,{0},0},
+    {204,"Squirrel","squirrel","nut","","base break case catch class clone continue const default delete else enum extends for foreach function if in local resume return static switch this throw try typeof while yield constructor instanceof",NULL,"true false null",NULL,{"//","#"},BLOCK_C,STR_C,FLAG_CHAR_LITERAL,0,{0},0},
+    {205,"GDScript","gdscript","gd","project.godot","if elif else for while match break continue pass return class class_name extends is in as self tool signal func static const enum var onready export setget breakpoint preload await yield assert void and or not super","int float bool String Vector2 Vector2i Vector3 Vector3i Vector4 Color Rect2 Transform2D Transform3D Basis Quaternion Array Dictionary Node Node2D Node3D Object Resource PackedScene Callable Signal","true false null PI TAU INF NAN",NULL,LINE_HASH,BLOCK_NONE,STR_PY,FLAG_ANNOTATIONS,0,{0},0},
+    {206,"Godot Shader","gdshader","gdshader gdshaderinc","",KW_C " shader_type render_mode uniform varying instance global group_uniforms in out inout flat smooth lowp mediump highp discard","void bool bvec2 bvec3 bvec4 int ivec2 ivec3 ivec4 uint uvec2 uvec3 uvec4 float vec2 vec3 vec4 mat2 mat3 mat4 sampler2D isampler2D usampler2D sampler2DArray sampler3D samplerCube",NULL,NULL,LINE_C,BLOCK_C,STR_NONE,FLAG_PREPROCESSOR,0,{0},0},
+    {207,"Pine Script","pinescript","pine","","indicator strategy library study import export method type var varip if else for to by while switch and or not plot plotshape hline fill input request","int float bool color string line label box table array matrix map series simple const","true false na",NULL,LINE_C,BLOCK_NONE,STR_DQ_SQ,FLAG_ANNOTATIONS,0,{0},0},
+    {208,"MQL","mql","mq4 mq5 mqh","",KW_C " input extern sinput property import export override class public private protected virtual delete new this template typename","bool char uchar short ushort int uint long ulong float double string color datetime void",NULL,NULL,LINE_C,BLOCK_C,STR_C,FLAG_PREPROCESSOR|FLAG_CHAR_LITERAL,0,{0},0},
+    {209,"Vyper","vyper","vy vyi","",KW_PY " event struct interface implements indexed public view pure payable nonpayable nonreentrant external internal deploy log extcall staticcall immutable constant flag","address bool int8 int128 int256 uint8 uint256 decimal bytes32 Bytes String DynArray HashMap","True False None",NULL,LINE_HASH,BLOCK_NONE,STR_PY,FLAG_ANNOTATIONS,0,{0},0},
+    {210,"Sway","sway","sw","Forc.toml",KW_RUST " contract script predicate library abi storage configurable","u8 u16 u32 u64 u256 b256 bool str Address ContractId Identity Vec Option Result","true false",NULL,LINE_C,BLOCK_C,STR_DQ,FLAG_ANNOTATIONS,0,{0},0},
+    {211,"Clarity","clarity","clar","Clarinet.toml","define-public define-private define-read-only define-constant define-data-var define-map define-fungible-token define-non-fungible-token define-trait impl-trait use-trait let begin if match asserts! unwrap! unwrap-panic try! ok err some none map-get? map-set map-insert map-delete var-get var-set","int uint bool principal buff string-ascii string-utf8 list tuple optional response","true false none tx-sender block-height",NULL,LINE_SEMI,BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {212,"Red","red","red reds","","func function does has make if either unless case switch while until loop repeat foreach forall return exit break continue do reduce compose print probe context object attempt try catch throw",NULL,"true false none on off yes no",NULL,LINE_SEMI,BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT|FLAG_CASE_INSENSITIVE,0,{0},0},
+    {213,"Factor","factor","factor","","USING: USE: IN: TUPLE: SYMBOL: CONSTANT: GENERIC: M: HOOK: MACRO: MEMO: if when unless cond case dup drop swap over rot nip keep bi tri each map filter reduce",NULL,"t f",NULL,{"! ","#!"},BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {214,"APL","apl","apl dyalog aplf apln aplc","",NULL,NULL,NULL,NULL,{"\xe2\x8d\x9d"},BLOCK_NONE,{{"'","'"}},FLAG_NO_ESCAPE,0,{0},0},
+    {215,"BQN","bqn","bqn","",NULL,NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_NO_ESCAPE,0,{0},0},
+    {216,"Uiua","uiua","ua","",NULL,NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ,0,0,{0},0},
+    {217,"J","j","ijs ijt","",NULL,NULL,NULL,NULL,{"NB."},BLOCK_NONE,{{"'","'"}},FLAG_NO_ESCAPE,0,{0},0},
+    {218,"Dafny","dafny","dfy","","method function predicate lemma class trait datatype codatatype type newtype module import export opened var ghost static const requires ensures modifies reads decreases invariant assert assume if then else while for return returns new this old fresh forall exists match case calc label break continue yield print","int nat real bool char string seq set multiset map array object","true false null",NULL,LINE_C,BLOCK_C,STR_C,FLAG_CHAR_LITERAL|FLAG_PRIME_IDENT,0,{0},0},
+    {219,"TLA+","tla","tla","","MODULE EXTENDS CONSTANT CONSTANTS VARIABLE VARIABLES ASSUME THEOREM LEMMA PROOF BY DEF QED LET IN IF THEN ELSE CASE OTHER CHOOSE EXCEPT DOMAIN SUBSET UNION ENABLED UNCHANGED INSTANCE WITH LOCAL RECURSIVE",NULL,"TRUE FALSE",NULL,{"\\*"},BLOCK_OCAML,STR_DQ,FLAG_PRIME_IDENT,0,{0},0},
+    {220,"Alloy","alloy","als","","module open as sig abstract extends in one lone some set seq all no disj fact fun pred assert check run for but exactly let iden univ none and or not implies iff else",NULL,NULL,NULL,{"--","//"},BLOCK_C,STR_DQ,0,0,{0},0},
+    {221,"Isabelle","isabelle","thy","ROOT","theory imports begin end lemma theorem corollary proof qed by apply done oops sorry definition fun function primrec datatype record locale context assumes shows fixes obtain have show then hence thus moreover ultimately using unfolding where",NULL,"True False",NULL,LINE_NONE,BLOCK_OCAML,STR_DQ,0,0,{0},0},
+    {222,"SMT-LIB","smtlib","smt2 smt","","declare-fun declare-const declare-sort declare-datatypes define-fun define-sort assert check-sat get-model get-value push pop set-logic set-option set-info exit forall exists let ite and or not","Int Real Bool Array BitVec String",NULL,NULL,LINE_SEMI,BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {223,"Promela","promela","pml prom","","proctype init active chan of byte bit bool short int mtype typedef if fi do od atomic d_step else break goto skip run printf assert never trace notrace inline unless timeout len empty full nempty nfull provided hidden show",NULL,"true false",NULL,LINE_C,BLOCK_C,STR_DQ,FLAG_PREPROCESSOR,0,{0},0},
+    {224,"Modelica","modelica","mo","package.mo","model class connector record block type package function operator extends import within encapsulated partial final replaceable redeclare inner outer parameter constant discrete input output flow stream equation algorithm initial when elsewhen if elseif else then for loop while end annotation each der time","Real Integer Boolean String","true false",NULL,LINE_C,BLOCK_C,STR_DQ,0,0,{0},0},
+    {225,"Bluespec","bluespec","bsv bs","","package endpackage import export interface endinterface module endmodule method endmethod rule endrule function endfunction typedef struct enum union tagged deriving let return if else case endcase matches begin end for while provisos instance endinstance action endaction actionvalue endactionvalue","Bit UInt Int Bool Reg Wire FIFO Vector Maybe",NULL,NULL,LINE_C,BLOCK_C,STR_DQ,FLAG_PREPROCESSOR,0,{0},0},
+    {226,"Caddyfile","caddyfile","caddyfile","Caddyfile","reverse_proxy file_server root encode tls log route handle handle_path redir rewrite respond header basicauth import php_fastcgi try_files templates uri vars bind",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,{{"`","`"},{"\"","\""}},FLAG_VARIABLES|FLAG_HYPHEN_IDENT,0,{0},0},
+    {227,"HAProxy","haproxy","haproxy","haproxy.cfg","global defaults frontend backend listen bind mode server balance option timeout acl use_backend default_backend http-request http-response tcp-request stats maxconn log user group daemon",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ,FLAG_HYPHEN_IDENT,0,{0},0},
+    {228,"Crontab","crontab","cron crontab","crontab","SHELL PATH MAILTO HOME CRON_TZ",NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_NONE,FLAG_LINE_COMMENT_AT_START,0,{0},0},
+    {229,"pip requirements","pip-requirements","pip","requirements.txt requirements-dev.txt requirements-test.txt constraints.txt dev-requirements.txt",NULL,NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_NONE,FLAG_HYPHEN_IDENT,0,{0},0},
+    {230,"Ignore file","ignore","ignore","CODEOWNERS .gitignore_global .hgignore .eslintignore .prettierignore .stylelintignore .vscodeignore .helmignore .gcloudignore .slugignore",NULL,NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_NONE,FLAG_LINE_COMMENT_AT_START,0,{0},0},
+    {231,"Procfile","procfile","procfile","Procfile Procfile.dev",NULL,NULL,NULL,NULL,LINE_HASH,BLOCK_NONE,STR_DQ_SQ,FLAG_KEY_VALUE,0,{0},0},
+    {232,"Quarto","quarto","qmd","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_HTML,STR_NONE,FLAG_MARKDOWN,0,{0},0},
+    {233,"R Markdown","rmarkdown","rmd","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_HTML,STR_NONE,FLAG_MARKDOWN,0,{0},0},
+    {234,"Wiki markup","wikitext","wiki mediawiki wikitext","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_HTML,STR_NONE,FLAG_MARKDOWN|FLAG_DOC_EQ_HEADINGS,0,{0},0},
+    {235,"BBCode","bbcode","bbcode bbc","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,STR_NONE,FLAG_MARKDOWN,0,{0},0},
+    {236,"Djot","djot","dj djot","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,STR_NONE,FLAG_MARKDOWN,0,{0},0},
+    {237,"Gemtext","gemtext","gmi gemini","",NULL,NULL,NULL,NULL,LINE_NONE,BLOCK_NONE,STR_NONE,FLAG_MARKDOWN,0,{0},0},
+    {238,"Hosts","hosts","hosts","hosts",NULL,NULL,"localhost",NULL,LINE_HASH,BLOCK_NONE,STR_NONE,0,0,{0},0},
+    {239,"OpenSCAD","openscad","scad","","module function include use if else for let each assert echo children intersection_for cube sphere cylinder polyhedron square circle polygon text translate rotate scale resize mirror multmatrix color offset hull minkowski union difference intersection linear_extrude rotate_extrude import projection surface render",NULL,"true false undef PI",NULL,LINE_C,BLOCK_C,STR_DQ,FLAG_VARIABLES,0,{0},0},
+    {240,"G-code","gcode","gcode gco nc ngc tap","",NULL,NULL,NULL,NULL,{";"},{{"(",")"}},STR_NONE,FLAG_CASE_INSENSITIVE,0,{0},0}
 };
 
 #define BUILTIN_COUNT ((int)(sizeof BUILTINS / sizeof BUILTINS[0]))
@@ -365,6 +475,32 @@ const char *syntax_classic_language(int mode) {
 
 int syntax_custom_language_count(void) {
     return custom_count;
+}
+
+size_t syntax_builtin_extensions(char *out, size_t cap) {
+    size_t len = 0;
+    int i, pass;
+    if (!out || !cap) return 0;
+    out[0] = 0;
+    for (i = 0; i < BUILTIN_COUNT; i++) {
+        for (pass = 0; pass < 2; pass++) {
+            const char *list = pass ? BUILTINS[i].filenames : BUILTINS[i].extensions;
+            if (!list) continue;
+            while (*list) {
+                size_t n;
+                while (*list == ' ') list++;
+                n = strcspn(list, " ");
+                if (n && len + n + 2 < cap) {
+                    size_t k;
+                    if (len) out[len++] = ' ';
+                    for (k = 0; k < n; k++) out[len++] = (char)ascii_lower((unsigned char)list[k]);
+                    out[len] = 0;
+                }
+                list += n;
+            }
+        }
+    }
+    return len;
 }
 
 static int list_contains_token(const char *list, const char *token, size_t len,
@@ -714,7 +850,6 @@ static void tokenize_markup(const Language *lang, const char *text, size_t len,
 static int tokenize_special_line(const Language *lang, const char *text,
                                  size_t len, SynToken *out, size_t cap,
                                  size_t *count) {
-    size_t first = skip_spaces(text, len, 0);
     if (lang->flags & FLAG_DIFF) {
         int kind = SYN_TEXT;
         if (starts_with(text, len, 0, "diff ") || starts_with(text, len, 0, "index ") ||
@@ -729,24 +864,300 @@ static int tokenize_special_line(const Language *lang, const char *text,
         }
         return 0;
     }
-    if (lang->flags & FLAG_MARKDOWN) {
-        if (first < len && text[first] == '#') {
-            emit_token(out, cap, count, first, len, SYN_KEYWORD);
-            return 1;
-        }
-        if (starts_with(text, len, first, "```") ||
-            starts_with(text, len, first, "~~~")) {
-            emit_token(out, cap, count, first, len, SYN_STRING);
-            return 1;
-        }
-        if (starts_with(text, len, first, ">")) {
-            emit_token(out, cap, count, first, len, SYN_COMMENT);
-            return 1;
-        }
-        /* Inline code and links are handled by the generic scanner's
-         * string/operator rules; ordinary prose stays plain. */
-        if (!strchr(text, '`') && !strstr(text, "](")) return 1;
+    return 0;
+}
+
+
+/* ---------------------------------------------------------------------
+ * Prose/markup documents: Markdown, MDX, AsciiDoc, Org, reStructuredText,
+ * Textile, Typst and friends.  Line structure (headings, lists, quotes,
+ * fences, tables) plus inline emphasis, code spans and links.
+ * State DOC_FENCE marks the inside of a fenced/delimited code block so
+ * its contents (for example Python "# comments") are not read as prose.
+ * ------------------------------------------------------------------- */
+#define DOC_FENCE 0xF0
+#define DOC_COMMENT_BLOCK 0xF1
+
+static int doc_line_is(const char *text, size_t len, size_t first, char ch, size_t min) {
+    size_t i = first, n = 0;
+    while (i < len && (text[i] == ch || text[i] == ' ' || text[i] == '\t')) {
+        if (text[i] == ch) n++;
+        i++;
     }
+    while (i < len && (text[i] == '\r' || text[i] == '\n')) i++;
+    return i == len && n >= min;
+}
+
+static int doc_is_fence(const Language *lang, const char *text, size_t len, size_t first) {
+    if (starts_with(text, len, first, "```") || starts_with(text, len, first, "~~~")) return 1;
+    if ((lang->flags & FLAG_DOC_EQ_HEADINGS) && !(lang->flags & FLAG_DOC_HASH_FUNCS) &&
+        (doc_line_is(text, len, 0, '-', 4) || doc_line_is(text, len, 0, '.', 4)))
+        return 1; /* AsciiDoc listing/literal blocks */
+    if ((lang->flags & FLAG_DOC_ORG) &&
+        (starts_with_ci(text, len, first, "#+begin_src") || starts_with_ci(text, len, first, "#+begin_example") ||
+         starts_with_ci(text, len, first, "#+end_src") || starts_with_ci(text, len, first, "#+end_example")))
+        return 1;
+    return 0;
+}
+
+static int doc_word_char(unsigned char c) { return isalnum(c) || c >= 0x80; }
+
+static void doc_inline(const Language *lang, const char *text, size_t len, size_t i,
+                       SynToken *out, size_t cap, size_t *count) {
+    while (i < len) {
+        unsigned char c = (unsigned char)text[i];
+        size_t start = i;
+        /* code spans: `x`, ``x``, and Org =x= ~x~ */
+        if (c == '`' || ((lang->flags & FLAG_DOC_ORG) && (c == '=' || c == '~') &&
+                         (i == 0 || !doc_word_char((unsigned char)text[i - 1])))) {
+            size_t n = 0, k;
+            while (i + n < len && text[i + n] == (char)c) n++;
+            for (k = i + n; k + n <= len; k++) {
+                size_t m = 0;
+                while (m < n && text[k + m] == (char)c) m++;
+                if (m == n && k > i + n) {
+                    emit_token(out, cap, count, start, k + n, SYN_STRING);
+                    i = k + n;
+                    goto next;
+                }
+            }
+            i += n;
+            continue;
+        }
+        /* links: [text](url), ![alt](url), [[target][desc]], <http://...> */
+        if (c == '[' || (c == '!' && i + 1 < len && text[i + 1] == '[')) {
+            size_t open = c == '!' ? i + 1 : i, close;
+            if (open + 1 < len && text[open + 1] == '[') {
+                const char *end = NULL;
+                size_t k;
+                for (k = open + 2; k + 1 < len; k++)
+                    if (text[k] == ']' && text[k + 1] == ']') { end = text + k; break; }
+                if (end) {
+                    emit_token(out, cap, count, start, (size_t)(end - text) + 2, SYN_FUNCTION);
+                    i = (size_t)(end - text) + 2;
+                    continue;
+                }
+            }
+            for (close = open + 1; close < len && text[close] != ']'; close++) {}
+            if (close < len && close > open + 1) {
+                emit_token(out, cap, count, start, close + 1, SYN_FUNCTION);
+                i = close + 1;
+                if (i < len && text[i] == '(') {
+                    size_t e = i;
+                    while (e < len && text[e] != ')') e++;
+                    if (e < len) e++;
+                    emit_token(out, cap, count, i, e, SYN_STRING);
+                    i = e;
+                } else if ((lang->flags & FLAG_DOC_RST) && i < len && text[i] == '_') i++;
+                continue;
+            }
+        }
+        if (starts_with(text, len, i, "http://") || starts_with(text, len, i, "https://")) {
+            while (i < len && text[i] != ' ' && text[i] != '\t' && text[i] != ')' && text[i] != '>' &&
+                   text[i] != ']')
+                i++;
+            emit_token(out, cap, count, start, i, SYN_STRING);
+            continue;
+        }
+        /* emphasis: *x* **x** _x_ __x__ (and Org /x/ +x+) */
+        if (c == '*' || c == '_' || ((lang->flags & FLAG_DOC_ORG) && (c == '/' || c == '+'))) {
+            size_t n = 0, k;
+            int boundary = i == 0 || !doc_word_char((unsigned char)text[i - 1]);
+            while (i + n < len && text[i + n] == (char)c && n < 3) n++;
+            if (boundary && i + n < len && text[i + n] != ' ' && text[i + n] != '\t') {
+                for (k = i + n + 1; k + n <= len; k++) {
+                    size_t m = 0;
+                    while (m < n && text[k + m] == (char)c) m++;
+                    if (m == n && text[k - 1] != ' ' &&
+                        (k + n >= len || !doc_word_char((unsigned char)text[k + n]) || c == '*')) {
+                        emit_token(out, cap, count, start, k + n, n >= 2 ? SYN_KEYWORD : SYN_TYPE);
+                        i = k + n;
+                        goto next;
+                    }
+                }
+            }
+            i += n;
+            continue;
+        }
+        /* Typst/LaTeX-ish inline math $x$ and #function calls */
+        if ((lang->flags & FLAG_DOC_HASH_FUNCS) && c == '$') {
+            size_t k = i + 1;
+            while (k < len && text[k] != '$') k++;
+            if (k < len) {
+                emit_token(out, cap, count, start, k + 1, SYN_NUMBER);
+                i = k + 1;
+                continue;
+            }
+        }
+        if ((lang->flags & FLAG_DOC_HASH_FUNCS) && c == '#' && i + 1 < len &&
+            (isalpha((unsigned char)text[i + 1]))) {
+            i++;
+            while (i < len && (ident_char((unsigned char)text[i]) || text[i] == '-' || text[i] == '.')) i++;
+            emit_token(out, cap, count, start, i, SYN_PREPROCESSOR);
+            continue;
+        }
+        if (c == '<' && starts_with(text, len, i, "<!--")) {
+            const char *end = NULL;
+            size_t k;
+            for (k = i + 4; k + 2 < len; k++)
+                if (starts_with(text, len, k, "-->")) { end = text + k; break; }
+            i = end ? (size_t)(end - text) + 3 : len;
+            emit_token(out, cap, count, start, i, SYN_COMMENT);
+            continue;
+        }
+        if (c == '|' ) { emit_token(out, cap, count, i, i + 1, SYN_OPERATOR); i++; continue; }
+        if (c == '\\' && i + 1 < len) { i += 2; continue; }
+        i++;
+        continue;
+    next:;
+    }
+}
+
+static uint8_t tokenize_document(const Language *lang, const char *text, size_t len,
+                                 uint8_t state, SynToken *out, size_t cap, size_t *count) {
+    size_t first = skip_spaces(text, len, 0), i;
+    int k;
+    if (state == DOC_FENCE) {
+        if (doc_is_fence(lang, text, len, first)) {
+            emit_token(out, cap, count, first, len, SYN_STRING);
+            return 0;
+        }
+        return DOC_FENCE; /* code inside a fence stays plain */
+    }
+    if (state == DOC_COMMENT_BLOCK || (state >= 1 && state <= MAX_BLOCK_COMMENTS)) {
+        const SyntaxPair *pair = state == DOC_COMMENT_BLOCK ? NULL : &lang->blocks[state - 1];
+        if (pair && pair->end) {
+            i = scan_until(lang, text, len, 0, pair->end, 0);
+            emit_token(out, cap, count, 0, i, SYN_COMMENT);
+            if (i >= strlen(pair->end) && starts_with(text, len, i - strlen(pair->end), pair->end)) {
+                doc_inline(lang, text, len, i, out, cap, count);
+                return 0;
+            }
+            return state;
+        }
+        emit_token(out, cap, count, 0, len, SYN_COMMENT);
+        if ((lang->flags & FLAG_DOC_EQ_HEADINGS) && doc_line_is(text, len, 0, '/', 4)) return 0;
+        if ((lang->flags & FLAG_DOC_ORG) && starts_with_ci(text, len, first, "#+end_comment")) return 0;
+        return state;
+    }
+    if (first >= len) return 0;
+    if (doc_is_fence(lang, text, len, first)) {
+        size_t info = first;
+        while (info < len && (text[info] == '`' || text[info] == '~')) info++;
+        emit_token(out, cap, count, first, info > first ? info : len, SYN_STRING);
+        if (info > first && info < len) emit_token(out, cap, count, info, len, SYN_TYPE);
+        return DOC_FENCE;
+    }
+    /* block comments: <!-- --> (lang->blocks), AsciiDoc ////, Org #+begin_comment */
+    if ((lang->flags & FLAG_DOC_EQ_HEADINGS) && doc_line_is(text, len, 0, '/', 4)) {
+        emit_token(out, cap, count, 0, len, SYN_COMMENT);
+        return DOC_COMMENT_BLOCK;
+    }
+    if ((lang->flags & FLAG_DOC_ORG) && starts_with_ci(text, len, first, "#+begin_comment")) {
+        emit_token(out, cap, count, 0, len, SYN_COMMENT);
+        return DOC_COMMENT_BLOCK;
+    }
+    for (k = 0; k < MAX_BLOCK_COMMENTS && lang->blocks[k].start; k++) {
+        if (starts_with(text, len, first, lang->blocks[k].start)) {
+            size_t sl = strlen(lang->blocks[k].start);
+            i = scan_until(lang, text, len, first + sl, lang->blocks[k].end, 0);
+            emit_token(out, cap, count, first, i, SYN_COMMENT);
+            if (!(i >= first + sl + strlen(lang->blocks[k].end) &&
+                  starts_with(text, len, i - strlen(lang->blocks[k].end), lang->blocks[k].end)))
+                return (uint8_t)(k + 1);
+            doc_inline(lang, text, len, i, out, cap, count);
+            return 0;
+        }
+    }
+    /* whole-line comments */
+    for (k = 0; k < MAX_LINE_COMMENTS && lang->line_comments[k]; k++) {
+        const char *lc = lang->line_comments[k];
+        if (starts_with(text, len, (lang->flags & FLAG_LINE_COMMENT_AT_START) ? 0 : first, lc) &&
+            !((lang->flags & FLAG_DOC_ORG) && starts_with(text, len, first, "#+"))) {
+            emit_token(out, cap, count, first, len, SYN_COMMENT);
+            return 0;
+        }
+    }
+    /* metadata: Org #+KEY:, AsciiDoc :attr:, rST .. directive::, front matter */
+    if (((lang->flags & FLAG_DOC_ORG) && starts_with(text, len, first, "#+")) ||
+        ((lang->flags & FLAG_DOC_EQ_HEADINGS) && !(lang->flags & FLAG_DOC_HASH_FUNCS) &&
+         first == 0 && text[0] == ':' && len > 2 && memchr(text + 1, ':', len - 1)) ||
+        ((lang->flags & FLAG_DOC_EQ_HEADINGS) && !(lang->flags & FLAG_DOC_HASH_FUNCS) &&
+         first == 0 && text[0] == '[' && len > 1 && text[len - 1] == ']')) {
+        const char *colon = memchr(text + first + 1, ':', len - first - 1);
+        size_t end = colon ? (size_t)(colon - text) + 1 : len;
+        emit_token(out, cap, count, first, end, SYN_PREPROCESSOR);
+        if (end < len) doc_inline(lang, text, len, end, out, cap, count);
+        return 0;
+    }
+    if ((lang->flags & FLAG_DOC_RST) && starts_with(text, len, first, "..")) {
+        const char *dc = NULL;
+        size_t k2;
+        for (k2 = first + 2; k2 + 1 < len; k2++)
+            if (text[k2] == ':' && text[k2 + 1] == ':') { dc = text + k2; break; }
+        if (dc || (first + 3 < len && text[first + 3] == '_')) {
+            size_t end = dc ? (size_t)(dc - text) + 2 : len;
+            emit_token(out, cap, count, first, end, SYN_PREPROCESSOR);
+            if (end < len) doc_inline(lang, text, len, end, out, cap, count);
+        } else {
+            emit_token(out, cap, count, first, len, SYN_COMMENT);
+        }
+        return 0;
+    }
+    /* headings */
+    {
+        char h = (lang->flags & FLAG_DOC_STAR_HEADINGS) ? '*'
+               : (lang->flags & FLAG_DOC_EQ_HEADINGS) ? '=' : '#';
+        size_t at = (lang->flags & FLAG_DOC_STAR_HEADINGS) ? 0 : first, n = 0;
+        while (at + n < len && text[at + n] == h) n++;
+        if (n && n <= 6 && (at + n == len || text[at + n] == ' ' || text[at + n] == '\t') &&
+            !(h == '*' && at != 0)) {
+            emit_token(out, cap, count, at, len, SYN_KEYWORD);
+            return 0;
+        }
+        if ((lang->flags & FLAG_DOC_TEXTILE) && first + 3 < len && text[first] == 'h' &&
+            text[first + 1] >= '1' && text[first + 1] <= '6' && text[first + 2] == '.') {
+            emit_token(out, cap, count, first, len, SYN_KEYWORD);
+            return 0;
+        }
+    }
+    /* setext / rST underlines and horizontal rules */
+    if (doc_line_is(text, len, first, '=', 3) || doc_line_is(text, len, first, '-', 3) ||
+        doc_line_is(text, len, first, '*', 3) || doc_line_is(text, len, first, '_', 3) ||
+        ((lang->flags & FLAG_DOC_RST) &&
+         (doc_line_is(text, len, first, '~', 3) || doc_line_is(text, len, first, '^', 3) ||
+          doc_line_is(text, len, first, '"', 3) || doc_line_is(text, len, first, '#', 3)))) {
+        emit_token(out, cap, count, first, len, SYN_OPERATOR);
+        return 0;
+    }
+    /* block quotes */
+    if (text[first] == '>' && !(lang->flags & (FLAG_DOC_ORG | FLAG_DOC_RST))) {
+        emit_token(out, cap, count, first, len, SYN_COMMENT);
+        return 0;
+    }
+    /* list markers and task boxes */
+    i = first;
+    if ((text[i] == '-' || text[i] == '+' || (text[i] == '*' && first > 0) ||
+         (text[i] == '*' && !(lang->flags & FLAG_DOC_STAR_HEADINGS)) ||
+         ((lang->flags & FLAG_DOC_EQ_HEADINGS) && text[i] == '.')) &&
+        i + 1 < len && text[i + 1] == ' ') {
+        emit_token(out, cap, count, i, i + 1, SYN_OPERATOR);
+        i += 2;
+    } else if (isdigit((unsigned char)text[i])) {
+        size_t d = i;
+        while (d < len && isdigit((unsigned char)text[d])) d++;
+        if (d < len && (text[d] == '.' || text[d] == ')') && d + 1 < len && text[d + 1] == ' ') {
+            emit_token(out, cap, count, i, d + 1, SYN_OPERATOR);
+            i = d + 2;
+        }
+    }
+    if (i > first && i + 2 < len && text[i] == '[' && text[i + 2] == ']' &&
+        (text[i + 1] == ' ' || text[i + 1] == 'x' || text[i + 1] == 'X' || text[i + 1] == '-')) {
+        emit_token(out, cap, count, i, i + 3, SYN_NUMBER);
+        i += 3;
+    }
+    /* definition-style "term::" (AsciiDoc) */
+    doc_inline(lang, text, len, i, out, cap, count);
     return 0;
 }
 
@@ -763,6 +1174,8 @@ uint8_t syntax_line(int mode, const char *text, size_t len, uint8_t state,
         tokenize_markup(lang, text, len, out, cap, count, &state);
         return state;
     }
+    if (lang->flags & FLAG_MARKDOWN)
+        return tokenize_document(lang, text, len, state, out, cap, count);
     if (!state && tokenize_special_line(lang, text, len, out, cap, count))
         return 0;
 
