@@ -68,7 +68,7 @@ jobs:
           # Homebrew no longer ships Intel bottles for every dependency, so an
           # Intel build compiles them from source for over half an hour.
           # Apple Silicon only for now.
-          - runner: macos-14
+          - runner: macos-latest
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
