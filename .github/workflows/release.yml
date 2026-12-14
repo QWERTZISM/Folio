@@ -124,10 +124,59 @@ jobs:
             || gh release create "$tag" folio-*.tar.gz* --title "Folio ${tag#v}" --notes-file "$notes" --verify-tag \
             || gh release upload "$tag" folio-*.tar.gz* --clobber
 
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-json-c
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-libarchive
+            mingw-w64-ucrt-x86_64-libsystre
+            mingw-w64-ucrt-x86_64-freetype
+            mingw-w64-ucrt-x86_64-fontconfig
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: |
+          version=$(sed -n 's/^project(folio VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          name=folio-${version}-windows-x86_64
+          mkdir -p "stage/$name/bin" "stage/$name/share/folio/extensions"
+          cp build/folio.exe "stage/$name/bin/"
+          cp extensions/folio-ext.py extensions/ext_host.cjs "stage/$name/share/folio/extensions/"
+          cp README.md LICENSE NOTICE THIRD-PARTY-NOTICES.md "stage/$name/"
+          # Ship the UCRT64 runtime DLLs Folio links against.
+          ldd build/folio.exe | awk '/\/ucrt64\//{print $3}' | sort -u | xargs -I{} cp {} "stage/$name/bin/"
+          (cd stage && zip -qr "../$name.zip" "$name")
+          sha256sum "$name.zip" > "$name.zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: folio-windows-x86_64
+          path: folio-*.zip*
+
   release:
     name: Publish release
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.linux.result == 'success' }}
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

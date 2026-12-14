@@ -12,7 +12,13 @@ static Session tabs[SESSIONS];static int active=-1;static cui_id focus_id;static
 static void output_cb(const char*s,size_t n,void*u){Session*t=u;if(pty_queue(&t->p,s,n))t->overflow=true;}
 static void input_cb(const char*s,size_t n,void*u){Session*t=u;vterm_input_write(t->vt,s,n);vterm_screen_flush_damage(t->screen);}
 static void close_session(int i){if(i<0||i>=SESSIONS||!tabs[i].used)return;Session*t=&tabs[i];pty_close(&t->p);vterm_free(t->vt);memset(t,0,sizeof *t);if(active==i){active=-1;for(int j=0;j<SESSIONS;j++)if(tabs[j].used){active=j;break;}}}
-void terminal_ui_open(const char*cwd){for(int i=0;i<SESSIONS;i++)if(!tabs[i].used){Session*t=&tabs[i];t->rows=24;t->cols=80;t->vt=vterm_new(t->rows,t->cols);if(!t->vt){snprintf(error,sizeof error,"Cannot allocate terminal");return;}vterm_set_utf8(t->vt,1);t->screen=vterm_obtain_screen(t->vt);vterm_screen_enable_altscreen(t->screen,1);vterm_screen_reset(t->screen,1);vterm_output_set_callback(t->vt,output_cb,t);const char*shell=getenv("SHELL");if(!shell||shell[0]!='/')shell="/bin/sh";if(pty_start(&t->p,cwd,shell,t->rows,t->cols)){vterm_free(t->vt);memset(t,0,sizeof *t);snprintf(error,sizeof error,"Cannot start shell");return;}active=i;t->used=1;error[0]=0;return;}snprintf(error,sizeof error,"Four terminal limit reached");}
+void terminal_ui_open(const char*cwd){for(int i=0;i<SESSIONS;i++)if(!tabs[i].used){Session*t=&tabs[i];t->rows=24;t->cols=80;t->vt=vterm_new(t->rows,t->cols);if(!t->vt){snprintf(error,sizeof error,"Cannot allocate terminal");return;}vterm_set_utf8(t->vt,1);t->screen=vterm_obtain_screen(t->vt);vterm_screen_enable_altscreen(t->screen,1);vterm_screen_reset(t->screen,1);vterm_output_set_callback(t->vt,output_cb,t);
+#ifdef _WIN32
+const char*shell=getenv("FOLIO_SHELL");if(!shell||!*shell)shell=getenv("COMSPEC");if(!shell||!*shell)shell="cmd.exe";
+#else
+const char*shell=getenv("SHELL");if(!shell||shell[0]!='/')shell="/bin/sh";
+#endif
+if(pty_start(&t->p,cwd,shell,t->rows,t->cols)){vterm_free(t->vt);memset(t,0,sizeof *t);snprintf(error,sizeof error,"Cannot start shell");return;}active=i;t->used=1;error[0]=0;return;}snprintf(error,sizeof error,"Four terminal limit reached");}
 void terminal_ui_tick(void){for(int i=0;i<SESSIONS;i++)if(tabs[i].used)pty_poll(&tabs[i].p,input_cb,&tabs[i]);}
 bool terminal_ui_available(void){return true;}
 bool terminal_ui_alive(void){for(int i=0;i<SESSIONS;i++)if(tabs[i].used&&tabs[i].p.pid)return true;return false;}
