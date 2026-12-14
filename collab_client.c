@@ -167,6 +167,21 @@ static int spawn_helper(FolioCollabClient *client, const char *path)
     int to_pipe[2], from_pipe[2];
     pid_t pid;
     Impl *impl;
+#ifdef _WIN32
+    {
+        char *argv[] = {(char *)path, NULL};
+        (void)to_pipe; (void)from_pipe;
+        if (!path_executable(path))
+            return -1;
+        int in = -1, out = -1;
+        pid = folio_spawn(NULL, argv, &in, &out, 0);
+        if (pid < 0)
+            return -1;
+        to_pipe[1] = in;
+        from_pipe[0] = out;
+        goto spawned;
+    }
+#endif
     if (!path_executable(path) || pipe(to_pipe) || pipe(from_pipe))
         return -1;
     pid = fork();
@@ -188,6 +203,9 @@ static int spawn_helper(FolioCollabClient *client, const char *path)
     }
     close(to_pipe[0]);
     close(from_pipe[1]);
+#ifdef _WIN32
+spawned:
+#endif
     impl = calloc(1, sizeof *impl);
     if (!impl) {
         close(to_pipe[1]); close(from_pipe[0]);
@@ -525,7 +543,11 @@ void folio_collab_client_poll(FolioCollabClient *client)
     char buffer[16384];
     if (!impl || impl->from_helper < 0) return;
     for (;;) {
+#ifdef _WIN32
+        ssize_t n = folio_read_nb(impl->from_helper, buffer, sizeof buffer);
+#else
         ssize_t n = read(impl->from_helper, buffer, sizeof buffer);
+#endif
         char *frame;
         size_t frame_len;
         int rc;

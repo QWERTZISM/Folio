@@ -182,7 +182,12 @@ int atomic_save(const char *path, const char *text)
     return atomic_save_stamp(path, text, NULL);
 }
 
+#ifdef _WIN32
+int job_start(Job*j,const char*cwd,char*const argv[]){if(j->pid>0){errno=EBUSY;return -1;}int fd=-1;int pid=folio_spawn(cwd,argv,NULL,&fd,1);if(pid<0)return -1;j->pid=pid;j->fd=fd;j->len=0;j->output[0]=0;j->exit_code=-1;return 0;}
+#define read(fd,buf,n) folio_read_nb(fd,buf,n)
+#else
 int job_start(Job*j,const char*cwd,char*const argv[]){if(j->pid>0){errno=EBUSY;return -1;}int p[2];if(pipe(p))return -1;int flags=fcntl(p[0],F_GETFL);if(flags<0||fcntl(p[0],F_SETFL,flags|O_NONBLOCK)<0){close(p[0]);close(p[1]);return -1;}pid_t pid=fork();if(pid<0){close(p[0]);close(p[1]);return -1;}if(!pid){setpgid(0,0);close(p[0]);dup2(p[1],1);dup2(p[1],2);close(p[1]);int null=open("/dev/null",O_RDONLY);if(null>=0){dup2(null,0);close(null);}if(chdir(cwd)){perror("chdir");_exit(126);}execvp(argv[0],argv);perror(argv[0]);_exit(127);}setpgid(pid,pid);close(p[1]);j->pid=pid;j->fd=p[0];j->len=0;j->output[0]=0;j->exit_code=-1;return 0;}
+#endif
 static void job_drain(Job *j)
 {
     char buffer[4096];

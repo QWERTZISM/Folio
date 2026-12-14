@@ -32,6 +32,12 @@ if(APPLE)
   add_compile_definitions(_DARWIN_C_SOURCE)
 endif()
 
+if(WIN32)
+  # MinGW-w64 (MSYS2 UCRT64): POSIX shims force-included into every file.
+  # Applied to Folio's own targets in folio_target_defaults().
+  set(FOLIO_WIN_COMPAT ${CMAKE_CURRENT_SOURCE_DIR}/compat/win)
+endif()
+
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(JSONC REQUIRED IMPORTED_TARGET json-c)
@@ -41,6 +47,11 @@ pkg_check_modules(VTERM QUIET IMPORTED_TARGET vterm)
 find_library(UTIL_LIBRARY util)
 
 function(folio_target_defaults target)
+  if(WIN32)
+    target_include_directories(${target} BEFORE PRIVATE ${FOLIO_WIN_COMPAT})
+    target_compile_options(${target} PRIVATE -include ${FOLIO_WIN_COMPAT}/folio_win.h)
+    target_compile_definitions(${target} PRIVATE _WIN32_WINNT=0x0A00 WIN32_LEAN_AND_MEAN)
+  endif()
   if(FOLIO_WARNINGS AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(${target} PRIVATE -Wall -Wextra)
   endif()
@@ -79,6 +90,10 @@ set(FOLIO_CORE_SOURCES
   collab_client.c
   agent.c
 )
+if(WIN32)
+  list(REMOVE_ITEM FOLIO_CORE_SOURCES explorer_fs.c)
+  list(APPEND FOLIO_CORE_SOURCES explorer_fs_win.c win_compat.c)
+endif()
 add_library(folio-core STATIC ${FOLIO_CORE_SOURCES})
 folio_target_defaults(folio-core)
 target_link_libraries(folio-core PUBLIC
@@ -89,6 +104,11 @@ target_link_libraries(folio-core PUBLIC
 )
 if(UTIL_LIBRARY)
   target_link_libraries(folio-core PUBLIC ${UTIL_LIBRARY})
+endif()
+if(WIN32)
+  # POSIX regex for the agent's search tool comes from libsystre (TRE).
+  find_library(SYSTRE_LIBRARY systre REQUIRED)
+  target_link_libraries(folio-core PUBLIC ${SYSTRE_LIBRARY} psapi)
 endif()
 
 if(FOLIO_FUZZERS)
@@ -255,6 +275,15 @@ if(BUILD_TESTING)
     set_tests_properties(${test_name} PROPERTIES TIMEOUT 30)
   endfunction()
 
+  if(WIN32)
+    # Portable subset; the rest exercise POSIX processes, symlinks and ptys.
+    folio_add_test(folio-edit-test test_editing.c editing)
+    folio_add_test(folio-syntax-test tests/test_syntax.c syntax_languages)
+    folio_add_test(folio-semantic-test test_semantic.c semantic_tokens)
+    folio_add_test(folio-graph-test test_graph.c git_graph)
+    folio_add_test(folio-result-tag-test tests/test_result_tag.c result_tag)
+    return()
+  endif()
   folio_add_test(folio-core-test test_core.c core)
   folio_add_test(folio-edit-test test_editing.c editing)
   folio_add_test(folio-language-test test_theme_lsp.c theme_and_protocol)

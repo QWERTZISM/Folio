@@ -44,6 +44,7 @@ static WsHit workspace_hits[WS_LIMIT];
 static char workspace_query[128];
 static int workspace_case=1;
 #include <time.h>
+#include "folio_port.h"
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -622,8 +623,8 @@ static bool same_file_identity(const struct stat *a, const struct stat *b)
 static bool same_file_stamp(const struct stat *a, const struct stat *b)
 {
     return same_file_identity(a, b) && a->st_size == b->st_size &&
-           a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
-           a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+           FOLIO_MTIME_SEC(*a) == FOLIO_MTIME_SEC(*b) &&
+           FOLIO_MTIME_NSEC(*a) == FOLIO_MTIME_NSEC(*b);
 }
 
 static bool canonical_destination(const char *path, char *out, size_t cap)
@@ -832,7 +833,7 @@ static void snapshot(Doc*d){memcpy(edit_backup,d->code,strlen(d->code)+1);backup
 static void undo_external(void){Doc*d=current();if(!d||d->id!=backup_id){status("No bulk edit snapshot");return;}strcpy(d->code,edit_backup);d->dirty=backup_dirty;d->generation++;last_edit_ms=monotonic_ms();d->revision++;backup_id=0;status("Bulk edit reverted");}
 static void replace_text(bool all){Doc*d=current();if(!d||!search[0])return;snapshot(d);int n=edit_replace(d->code,CAP,search,replacement,all,all?0:(size_t)clamp(d->cursor,0,(int)strlen(d->code)));if(n>0){d->dirty=true;d->generation++;last_edit_ms=monotonic_ms();d->revision++;char b[80];snprintf(b,sizeof b,"Replaced %d occurrence(s)",n);status(b);}else {backup_id=0;status(n<0?"Replacement exceeds capacity":"No match after caret");}}
 static void trim_text(void){Doc*d=current();if(!d)return;snapshot(d);if(edit_trim(d->code)){d->dirty=true;d->generation++;last_edit_ms=monotonic_ms();d->revision++;status("Trailing whitespace removed");}else {backup_id=0;status("No trailing whitespace");}}
-static void watch_files(void){time_t now=time(NULL);if(now==last_watch)return;last_watch=now;for(int i=0;i<a.n;i++){Doc*d=&a.d[i];if(!d->path[0]||d->external)continue;struct stat st;if(stat(d->path,&st)||st.st_mtim.tv_sec!=d->stamp.st_mtim.tv_sec||st.st_mtim.tv_nsec!=d->stamp.st_mtim.tv_nsec||st.st_size!=d->stamp.st_size||st.st_ino!=d->stamp.st_ino){d->external=true;status("File changed on disk; use Reload or Save As");}}}
+static void watch_files(void){time_t now=time(NULL);if(now==last_watch)return;last_watch=now;for(int i=0;i<a.n;i++){Doc*d=&a.d[i];if(!d->path[0]||d->external)continue;struct stat st;if(stat(d->path,&st)||FOLIO_MTIME_SEC(st)!=FOLIO_MTIME_SEC(d->stamp)||FOLIO_MTIME_NSEC(st)!=FOLIO_MTIME_NSEC(d->stamp)||st.st_size!=d->stamp.st_size||st.st_ino!=d->stamp.st_ino){d->external=true;status("File changed on disk; use Reload or Save As");}}}
 static void reload_current(void){Doc*d=current();if(!d||!d->path[0])return;if(d->dirty){status("Save As or close dirty document before reloading");return;}static char b[CAP];struct stat stamp;if(read_text_stamp(d->path,b,sizeof b,&stamp)){status("Reload failed");return;}strcpy(d->code,b);d->stamp=stamp;d->external=false;d->generation++;last_edit_ms=monotonic_ms();d->revision++;status("Reloaded from disk");}
 static void session_init(void)
 {
@@ -932,8 +933,8 @@ static bool session_save(void)
         doc->stamp_dev = (long long)d->stamp.st_dev;
         doc->stamp_ino = (long long)d->stamp.st_ino;
         doc->stamp_size = (long long)d->stamp.st_size;
-        doc->stamp_mtime_sec = (long long)d->stamp.st_mtim.tv_sec;
-        doc->stamp_mtime_nsec = (long long)d->stamp.st_mtim.tv_nsec;
+        doc->stamp_mtime_sec = FOLIO_MTIME_SEC(d->stamp);
+        doc->stamp_mtime_nsec = (long long)FOLIO_MTIME_NSEC(d->stamp);
         snprintf(doc->path, sizeof doc->path, "%s", d->path);
         snprintf(doc->name, sizeof doc->name, "%s", d->name);
         doc->text = (d->dirty || doc->untitled) ? d->code : NULL;
@@ -1014,8 +1015,7 @@ static void session_load(void)
             stamp.st_dev = (dev_t)saved->stamp_dev;
             stamp.st_ino = (ino_t)saved->stamp_ino;
             stamp.st_size = (off_t)saved->stamp_size;
-            stamp.st_mtim.tv_sec = (time_t)saved->stamp_mtime_sec;
-            stamp.st_mtim.tv_nsec = (long)saved->stamp_mtime_nsec;
+            FOLIO_SET_MTIME(stamp, saved->stamp_mtime_sec, saved->stamp_mtime_nsec);
             {
                 struct stat current_stat;
                 if (stat(saved->path, &current_stat) != 0 ||
@@ -1489,11 +1489,21 @@ static bool set_show(int category,const char *keywords){
     if(settings_query[0])return set_ci_contains(keywords,settings_query);
     return settings_category==category;
 }
+#if defined(_WIN32)
+static void set_rss_refresh(void){set_rss_mib=folio_rss_mib();}
+#elif defined(__APPLE__)
+#include <mach/mach.h>
+static void set_rss_refresh(void){
+    mach_task_basic_info_data_t info;mach_msg_type_number_t count=MACH_TASK_BASIC_INFO_COUNT;
+    set_rss_mib=task_info(mach_task_self(),MACH_TASK_BASIC_INFO,(task_info_t)&info,&count)==KERN_SUCCESS?(double)info.resident_size/(1024.0*1024.0):-1;
+}
+#else
 static void set_rss_refresh(void){
     FILE *f=fopen("/proc/self/statm","r");long pages=0,resident=0;
     if(f){if(fscanf(f,"%ld %ld",&pages,&resident)!=2)resident=0;fclose(f);}
     set_rss_mib=resident>0?(double)resident*(double)sysconf(_SC_PAGESIZE)/(1024.0*1024.0):-1;
 }
+#endif
 static void set_section_header(cui_ctx *ui,const char *icon,const char *title,const char *desc){
     cui_row(ui,.pad_x=18,.pad_top=16,.pad_bottom=12,.gap=12,.align=CUI_ALIGN_CENTER){
         cui_box(ui,.width=CUI_PX(32),.height=CUI_PX(32),.radius=8,.bg=CUI_COLOR_ACCENT_SUBTLE,.align=CUI_ALIGN_CENTER,.justify=CUI_JUSTIFY_CENTER){
@@ -2556,6 +2566,9 @@ static void configure_render_profile(void){
 int main(int argc,char**argv){{char exe[PATH];
 #if defined(__APPLE__)
  uint32_t exe_cap=sizeof exe;ssize_t n=_NSGetExecutablePath(exe,&exe_cap)==0?(ssize_t)strlen(exe):-1;
+#elif defined(_WIN32)
+ ssize_t n=(ssize_t)folio_exe_path(exe,sizeof exe);
+ if(!getenv("HOME")&&getenv("USERPROFILE")){char home[PATH];snprintf(home,sizeof home,"%s",getenv("USERPROFILE"));for(char*c=home;*c;c++)if(*c=='\\')*c='/';setenv("HOME",home,1);}
 #else
  ssize_t n=readlink("/proc/self/exe",exe,sizeof exe-1);
 #endif
