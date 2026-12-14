@@ -9,8 +9,8 @@
  * constants were removed. */
 #define FOLIO_UI_HEADER_HEIGHT 64
 #define FOLIO_UI_STATUS_HEIGHT 41
-#define FOLIO_UI_RAIL_WIDTH_EXPANDED 100
-#define FOLIO_UI_RAIL_ITEM_EXPANDED 76
+#define FOLIO_UI_RAIL_WIDTH_EXPANDED 88 /* Slate: labelled rail (default) */
+#define FOLIO_UI_RAIL_ITEM_EXPANDED 68
 #define FOLIO_UI_AI_WIDTH 485
 #define FOLIO_UI_AI_HEIGHT 119
 #define FOLIO_UI_AI_RIGHT_OFFSET 18
@@ -36,7 +36,7 @@
 #define FOLIO_UI_RADIUS_SURFACE 0 /* bento flat: sections share one canvas */
 #define FOLIO_UI_EXPLORER_ROW_HEIGHT 28 /* Phase 4: reference row height. */
 #define FOLIO_UI_EXPLORER_INDENT 18
-#define FOLIO_UI_TAB_HEIGHT 52 /* Phase 4: reference tab strip height. */
+#define FOLIO_UI_TAB_HEIGHT 40 /* Slate: flat 40px tab strip (was 52 in the violet reference). */
 #define FOLIO_UI_MINIMAP_WIDTH 112 /* Phase 4: reference minimap width. */
 #define FOLIO_UI_BREAKPOINT_COMPACT 1180
 #define FOLIO_UI_BREAKPOINT_NARROW 920

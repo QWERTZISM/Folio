@@ -15,6 +15,10 @@
         {
             "configurePreset": "glfw-experimental",
             "name": "glfw-experimental"
+        },
+        {
+            "name": "lowmem-x11",
+            "configurePreset": "lowmem-x11"
         }
     ],
     "configurePresets": [
@@ -54,6 +58,14 @@
             },
             "inherits": "desktop",
             "name": "glfw-experimental"
+        },
+        {
+            "name": "lowmem-x11",
+            "inherits": "desktop",
+            "binaryDir": "${sourceDir}/build-lowmem",
+            "cacheVariables": {
+                "CUI_PLATFORM": "x11"
+            }
         }
     ],
     "testPresets": [

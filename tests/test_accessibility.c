@@ -30,7 +30,7 @@ int main(void)
     /* WCAG AA normal-text floor for foreground, secondary, and muted text
      * on every built-in theme background/sidebar/raised surface. Focus and
      * accent colors are non-text indicators with a 3:1 floor. */
-    for (i = 0; i < 6; i++) {
+    for (i = 0; i < FOLIO_THEME_BUILTIN_COUNT; i++) {
         Theme theme;
         int surface, text;
         theme_builtin(&theme, i);
