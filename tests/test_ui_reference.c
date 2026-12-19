@@ -38,16 +38,18 @@ int main(void)
     assert(FOLIO_UI_HEADER_HEIGHT == 64);
     assert(FOLIO_UI_STATUS_HEIGHT == 41);
     assert(FOLIO_UI_RAIL_WIDTH == 52);
-    assert(FOLIO_UI_RAIL_WIDTH_EXPANDED == 88); /* Slate labelled rail */
-    assert(FOLIO_UI_RAIL_ITEM_EXPANDED == 68);
-    assert(FOLIO_UI_TAB_HEIGHT == 40); /* Slate tab strip */
+    assert(FOLIO_UI_RAIL_WIDTH_EXPANDED == 92); /* Violet labelled rail */
+    assert(FOLIO_UI_RAIL_ITEM_EXPANDED == 70);
+    assert(FOLIO_UI_TAB_HEIGHT == 44); /* Violet tab strip */
+    assert(FOLIO_UI_TAB_UNDERLINE == 2);
+    assert(FOLIO_UI_RADIUS_ROW == 8 && FOLIO_UI_RADIUS_PILL == 10);
     assert(FOLIO_UI_MINIMAP_WIDTH == 112);
     assert(FOLIO_UI_EXPLORER_ROW_HEIGHT == 28);
     assert(FOLIO_UI_EXPLORER_INDENT == 18);
     assert(FOLIO_UI_SIDEBAR_DEFAULT == 276);
     assert(FOLIO_UI_SIDEBAR_MIN == 240);
     assert(FOLIO_UI_SIDEBAR_MAX == 420);
-    assert(FOLIO_UI_COMMAND_WIDTH == 300);
+    assert(FOLIO_UI_COMMAND_WIDTH == 340);
     assert(FOLIO_UI_AI_WIDTH == 485);
     assert(FOLIO_UI_AI_HEIGHT == 119);
     assert(FOLIO_UI_AI_RIGHT_OFFSET == 18);
@@ -57,7 +59,7 @@ int main(void)
     assert(FOLIO_TYPE_EDITOR_REF == 15);
 
     /* Folio Reference theme: 8th builtin, index 7. */
-    assert(FOLIO_THEME_BUILTIN_COUNT == 9);
+    assert(FOLIO_THEME_BUILTIN_COUNT == 10);
     Theme theme;
     theme_builtin(&theme, 7);
     assert(strcmp(theme.name, "Folio Reference") == 0);
@@ -97,11 +99,11 @@ int main(void)
     assert(contrast(theme.c[TH_BG], theme.c[TH_ACCENT]) >= 3.0);
     assert(contrast(theme.c[TH_HEADER], theme.c[TH_FG]) >= 4.5);
 
-    /* Folio Slate: 9th builtin, index 8, default dark theme. */
+    /* Folio Slate: 9th builtin, index 8, still selectable. */
     {
         Theme slate;
-        theme_builtin(&slate, FOLIO_THEME_DEFAULT_DARK);
-        assert(FOLIO_THEME_DEFAULT_DARK == 8);
+        theme_builtin(&slate, FOLIO_THEME_SLATE);
+        assert(FOLIO_THEME_SLATE == 8);
         assert(strcmp(slate.name, "Folio Slate") == 0 && slate.dark);
         assert(slate.c[TH_ACCENT] == 0x2d8cff);
         assert(slate.c[TH_HEADER] == slate.c[TH_RAIL]);
@@ -110,6 +112,37 @@ int main(void)
                 assert(contrast(slate.c[surfaces[s]], slate.c[texts[t]]) >= 4.5);
         assert(contrast(slate.c[TH_BG], slate.c[TH_ACCENT]) >= 3.0);
         assert(slate.syntax[SYN_KEYWORD] == 0xc678dd);
+    }
+
+    /* Folio Violet: 10th builtin, index 9, default dark theme (2.7). */
+    {
+        Theme violet;
+        theme_builtin(&violet, FOLIO_THEME_DEFAULT_DARK);
+        assert(FOLIO_THEME_DEFAULT_DARK == 9);
+        assert(strcmp(violet.name, "Folio Violet") == 0 && violet.dark);
+        assert(violet.c[TH_ACCENT] == 0x8b5cf6);
+        assert(violet.c[TH_BG] == 0x1b1a2f);
+        for (size_t s = 0; s < sizeof surfaces / sizeof *surfaces; s++)
+            for (size_t t = 0; t < sizeof texts / sizeof *texts; t++)
+                assert(contrast(violet.c[surfaces[s]], violet.c[texts[t]]) >= 4.5);
+        assert(contrast(violet.c[TH_BG], violet.c[TH_ACCENT]) >= 3.0);
+        assert(contrast(violet.c[TH_HEADER], violet.c[TH_FG]) >= 4.5);
+        /* Selected tree row / rail tile text stays readable. */
+        assert(contrast(violet.c[TH_ACTIVE], violet.c[TH_FG]) >= 4.5);
+        assert(violet.syntax[SYN_KEYWORD] == 0xc792ea);
+        assert(violet.syntax[SYN_TEXT] == 0xe4e1f7);
+
+        /* Derived chrome tints. */
+        assert(theme_mix(0x000000, 0xffffff, 0.5f) == 0x808080);
+        assert(theme_mix(0x123456, 0xabcdef, 0.0f) == 0x123456);
+        assert(theme_mix(0x123456, 0xabcdef, 1.0f) == 0xabcdef);
+        assert(theme_mix(0x123456, 0xabcdef, 7.0f) == 0xabcdef); /* clamped */
+        assert(theme_tint(&violet, TH_BG, 0.0f) == violet.c[TH_BG]);
+        assert(theme_tint(&violet, TH_BG, 1.0f) == violet.c[TH_ACCENT]);
+        uint32_t tab = theme_tint(&violet, TH_BG, FOLIO_TINT_TAB_ACTIVE);
+        assert(tab != violet.c[TH_BG]);
+        assert(contrast(tab, violet.c[TH_FG]) >= 4.5); /* active tab label */
+        assert(theme_tint(&violet, 99, 0.0f) == violet.c[TH_BG]); /* bad slot -> BG */
     }
 
     /* Out-of-range builtin index still falls back to the first theme. */
