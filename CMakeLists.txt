@@ -218,9 +218,11 @@ if(NOT FOLIO_CORE_ONLY)
       # v1.5.0, pinned to the exact commit verified for Folio 2.5.3+.
       GIT_TAG f9597a30d3bba4f7ef3e0f918e31c28bdcd4d2a3
       GIT_SHALLOW TRUE
-      # Low-memory default: 512 px minimum glyph atlas (see ULTRALITE.md).
+      # Low-memory default: 512 px minimum glyph atlas (see ULTRALITE.md),
+      # plus the Folio Violet editor gutter / viewport patch
+      # (cmake/patch-cui-editor.cmake, docs/UI-VIOLET-2.7.md).
       PATCH_COMMAND ${CMAKE_COMMAND} -DCUI_SRC=<SOURCE_DIR>
-                    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-cui-atlas.cmake
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-cui.cmake
     )
     FetchContent_MakeAvailable(cui)
   endif()

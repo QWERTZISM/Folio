@@ -83,6 +83,8 @@ if [ ! -f "$cui/CMakeLists.txt" ]; then
 fi
 verify_checkout "$cui" "$cui_commit" CUI
 python3 scripts/patch-cui-lite.py "$cui"
+# Folio Violet caret-line pill and minimap viewport (idempotent).
+cmake -DCUI_SRC="$cui" -P cmake/patch-cui-editor.cmake
 
 cmake -S . -B build-lite -DCMAKE_BUILD_TYPE=Release -DCUI_PLATFORM=sdl2 \
   -DFOLIO_ULTRALITE=ON -DFOLIO_ULTRALITE_PRIVATE_SDL=ON \
