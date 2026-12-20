@@ -957,6 +957,54 @@ int agent_request_url(const AgentConfig *c, char *out, size_t cap)
     return w < 0 || (size_t)w >= cap ? -1 : 0;
 }
 
+static void trim_field(char *s)
+{
+    size_t n = strlen(s), start = 0;
+    while (start < n && isspace((unsigned char)s[start]))
+        start++;
+    while (n > start && isspace((unsigned char)s[n - 1]))
+        n--;
+    memmove(s, s + start, n - start);
+    s[n - start] = 0;
+}
+
+static bool curl_safe(const char *s);
+
+int agent_config_apply(Agent *a, const AgentConfig *draft, char *err, size_t cap)
+{
+    AgentConfig c = *draft;
+    char url[700];
+    trim_field(c.base_url);
+    trim_field(c.model);
+    trim_field(c.api_key);
+    if (!c.base_url[0]) {
+        snprintf(err, cap, "Base URL is required.");
+        return -1;
+    }
+    if (!c.model[0]) {
+        snprintf(err, cap, "Model is required.");
+        return -1;
+    }
+    if (agent_request_url(&c, url, sizeof url)) {
+        snprintf(err, cap, "Base URL must start with https:// or http://.");
+        return -1;
+    }
+    if (!curl_safe(url) || !curl_safe(c.model) || !curl_safe(c.api_key) || strchr(c.base_url, ' ')) {
+        snprintf(err, cap, "The URL, model or key contains characters that are not allowed (quotes, backslashes, spaces in the URL).");
+        return -1;
+    }
+    if (c.max_tokens < 256 || c.max_tokens > 200000)
+        c.max_tokens = a->config.max_tokens >= 256 ? a->config.max_tokens : 8192;
+    a->config = c;
+    if (a->config_path[0] && agent_config_save(&a->config, a->config_path)) {
+        snprintf(err, cap, "Saved for this session, but could not write %s.", a->config_path);
+        return 1;
+    }
+    if (cap)
+        err[0] = 0;
+    return 0;
+}
+
 static char *system_text(const Agent *a)
 {
     Sb b = {0};

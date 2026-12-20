@@ -89,6 +89,7 @@ set(FOLIO_CORE_SOURCES
   collab_wire.c
   collab_client.c
   agent.c
+  ext_meta.c
 )
 if(WIN32)
   list(REMOVE_ITEM FOLIO_CORE_SOURCES explorer_fs.c)
@@ -284,6 +285,7 @@ if(BUILD_TESTING)
     folio_add_test(folio-semantic-test test_semantic.c semantic_tokens)
     folio_add_test(folio-graph-test test_graph.c git_graph)
     folio_add_test(folio-result-tag-test tests/test_result_tag.c result_tag)
+    folio_add_test(folio-ext-meta-test tests/test_ext_meta.c extension_view_helpers)
     return()
   endif()
   folio_add_test(folio-core-test test_core.c core)
@@ -305,6 +307,7 @@ if(BUILD_TESTING)
                  helper_protocol)
   folio_add_test(folio-collab-test tests/test_collab.c collaboration)
   folio_add_test(folio-agent-test tests/test_agent.c agent_core)
+  folio_add_test(folio-ext-meta-test tests/test_ext_meta.c extension_view_helpers)
   folio_add_test(folio-fuzz-smoke-test tests/test_fuzz_smoke.c fuzz_smoke)
   folio_add_test(folio-accessibility-test tests/test_accessibility.c
                  accessibility_contrast)

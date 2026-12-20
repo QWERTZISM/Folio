@@ -61,6 +61,73 @@ class ExtensionTrustTests(unittest.TestCase):
                 request, None, 302, "Found", {}, "https://evil.example/x"
             )
 
+    def records_of(self, fn, *args):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            fn(*args)
+        return [line.split("\t") for line in out.getvalue().splitlines() if "\t" in line]
+
+    def test_market_records_for_the_side_bar(self):
+        calls = []
+        old_read, old_fetch, old_cache = folio_ext.read_json_url, folio_ext.fetch_cached, folio_ext.CACHE
+        folio_ext.CACHE = self.root / "cache"
+
+        def fake_read(url, timeout=20):
+            calls.append(url)
+            return {"extensions": [{
+                "namespace": "pub", "name": "dark", "version": "2.0.0",
+                "displayName": "Dark Theme", "description": "A dark\ttheme",
+                "downloadCount": 1234567, "averageRating": 4.25,
+                "timestamp": "2026-11-05T12:24:00.0Z",
+                "files": {"icon": "https://open-vsx.org/api/pub/dark/2.0.0/file/icon.png"},
+            }]}
+
+        def fake_fetch(url, path, limit, image=False):
+            self.assertTrue(image)
+            self.assertTrue(str(path).startswith(str(folio_ext.CACHE)))
+            return str(path)
+
+        folio_ext.read_json_url, folio_ext.fetch_cached = fake_read, fake_fetch
+        try:
+            rows = self.records_of(folio_ext.search_records, '@category:"Themes" dark')
+            self.assertIn("category=Themes", calls[-1])
+            self.assertIn("query=dark", calls[-1])
+            self.assertEqual(rows[0][0:4], ["R", "pub.dark", "2.0.0", "Dark Theme"])
+            self.assertEqual(rows[0][4], "A dark theme")  # tabs never split a record
+            self.assertEqual(rows[0][5], "1234567")
+            self.assertEqual(rows[0][7:9], ["pub", "4.2"])
+            self.assertTrue(rows[0][9].endswith(".icon"))
+            self.assertEqual(rows[0][10], "2026-11-05")
+            self.records_of(folio_ext.popular_records)
+            self.assertIn("sortBy=downloadCount", calls[-1])
+        finally:
+            folio_ext.read_json_url, folio_ext.fetch_cached = old_read, old_fetch
+            folio_ext.CACHE = old_cache
+
+    def test_installed_icon_readme_and_unsafe_icon(self):
+        folio_ext.BASE.mkdir(parents=True)
+        ext = folio_ext.BASE / "pub.ext"
+        (ext / "images").mkdir(parents=True)
+        (ext / "images" / "icon.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (ext / "README.md").write_text("# Hello")
+        manifest = {"publisher": "pub", "name": "ext", "version": "1",
+                    "icon": "images/icon.png", "categories": ["Themes"]}
+        (ext / "package.json").write_text(json.dumps(manifest))
+        detail = self.records_of(folio_ext.inspect_records, "pub.ext")[0]
+        self.assertEqual(detail[0], "D")
+        self.assertTrue(detail[8].endswith("icon.png"))
+        self.assertEqual(detail[9], "Themes")
+        self.assertTrue(detail[10].endswith("README.md"))
+        self.assertEqual(detail[11], "")
+        listed = self.records_of(folio_ext.list_records)[0]
+        self.assertEqual(listed[6], "pub")
+        self.assertTrue(listed[7].endswith("icon.png"))
+        manifest["icon"] = "../../outside.png"
+        (ext / "package.json").write_text(json.dumps(manifest))
+        self.assertEqual(self.records_of(folio_ext.inspect_records, "pub.ext")[0][8], "")
+
     def test_install_and_no_replace(self):
         vsix = self.root / "ext.vsix"
         make_vsix(vsix, [("extension/readme.txt", "hello")])

@@ -143,6 +143,14 @@ void agent_free(Agent *agent);
 void agent_config_defaults(AgentConfig *config, AgentProvider provider);
 int agent_config_load(AgentConfig *config, const char *path);
 int agent_config_save(const AgentConfig *config, const char *path);
+/* Validate an edited configuration (Agent settings dialog) and make it the
+ * agent's: surrounding whitespace is trimmed from the base URL, model and
+ * key, the model and an http(s) base URL are required, and characters that
+ * cannot go into the request are refused.  On success the config is copied
+ * into agent->config and written to agent->config_path (when set).
+ * Returns 0 when saved, 1 when it applies to this session but the file
+ * could not be written, -1 when invalid (err says why; agent untouched). */
+int agent_config_apply(Agent *agent, const AgentConfig *draft, char *err, size_t cap);
 /* Effective key: the configured one, else OPENAI_API_KEY / ANTHROPIC_API_KEY. */
 const char *agent_effective_key(const AgentConfig *config);
 

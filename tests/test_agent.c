@@ -98,6 +98,61 @@ int main(void)
     snprintf(d.base_url, sizeof d.base_url, "file:///etc");
     assert(agent_request_url(&d, out, sizeof out) < 0);
 
+    /* ---- custom endpoint from the Agent settings dialog ---- */
+    {
+        Agent s;
+        char cfg[4096 + 32], err[256];
+        snprintf(cfg, sizeof cfg, "%s/cfg/custom.json", canon);
+        agent_init(&s, cfg);
+        AgentConfig draft = s.config;
+        draft.provider = AGENT_PROVIDER_OPENAI;
+        snprintf(draft.base_url, sizeof draft.base_url, "  https://llm.example.internal:8443/openai/v1/ ");
+        snprintf(draft.model, sizeof draft.model, " my-model ");
+        snprintf(draft.api_key, sizeof draft.api_key, "sk-custom\n");
+        draft.max_tokens = 4096;
+        /* invalid drafts leave the agent untouched */
+        AgentConfig bad = draft;
+        bad.model[0] = 0;
+        assert(agent_config_apply(&s, &bad, err, sizeof err) < 0 && strstr(err, "Model"));
+        bad = draft;
+        snprintf(bad.base_url, sizeof bad.base_url, "llm.example.internal/v1");
+        assert(agent_config_apply(&s, &bad, err, sizeof err) < 0 && strstr(err, "https://"));
+        bad = draft;
+        snprintf(bad.model, sizeof bad.model, "a\"b");
+        assert(agent_config_apply(&s, &bad, err, sizeof err) < 0);
+        assert(strcmp(s.config.model, "my-model"));
+        /* a valid one is trimmed, saved and used for the request URL */
+        assert(agent_config_apply(&s, &draft, err, sizeof err) == 0);
+        assert(!strcmp(s.config.base_url, "https://llm.example.internal:8443/openai/v1/"));
+        assert(!strcmp(s.config.model, "my-model") && !strcmp(s.config.api_key, "sk-custom"));
+        AgentConfig back;
+        assert(!agent_config_load(&back, cfg));
+        assert(back.provider == AGENT_PROVIDER_OPENAI && back.max_tokens == 4096);
+        assert(!strcmp(back.base_url, "https://llm.example.internal:8443/openai/v1/"));
+        assert(!strcmp(back.model, "my-model") && !strcmp(back.api_key, "sk-custom"));
+        assert(!agent_request_url(&s.config, out, sizeof out));
+        assert(!strcmp(out, "https://llm.example.internal:8443/openai/v1/chat/completions"));
+        /* the next request really goes there: curl's config names this URL */
+        agent_set_root(&s, dir);
+        assert(!agent_send(&s, "hello"));
+        char curl_cfg[4096 + 64], text[4096];
+        snprintf(curl_cfg, sizeof curl_cfg, "%s/curl.cfg", s.tmpdir);
+        FILE *cf = fopen(curl_cfg, "r");
+        assert(cf);
+        size_t got = fread(text, 1, sizeof text - 1, cf);
+        text[got] = 0;
+        fclose(cf);
+        assert(strstr(text, "url = \"https://llm.example.internal:8443/openai/v1/chat/completions\""));
+        assert(strstr(text, "Authorization: Bearer sk-custom"));
+        agent_cancel(&s);
+        /* a fresh agent picks the saved endpoint up from the file */
+        Agent t;
+        agent_init(&t, cfg);
+        assert(!strcmp(t.config.base_url, back.base_url) && !strcmp(t.config.model, "my-model"));
+        agent_free(&t);
+        agent_free(&s);
+    }
+
     /* ---- OpenAI-compatible flow ---- */
     Agent a;
     agent_init(&a, NULL);
