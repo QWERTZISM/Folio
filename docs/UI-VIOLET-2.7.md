@@ -95,6 +95,24 @@ focus ring that is separate from its selected or hover state. Arrow-key roving
 focus inside the header, rail and tab strip (WAI-ARIA APG toolbar and tabs
 patterns) is the next step.
 
+## Extensions view and dialogs
+
+The Extensions activity now opens a VS Code-style side bar view with an
+extension editor tab (details in [EXTENSIONS.md](../EXTENSIONS.md)).
+
+| Extensions view | Extension editor |
+| --- | --- |
+| ![Extensions view](screenshots/extensions-sidebar.svg) | ![Extension editor](screenshots/extension-editor-details.svg) |
+
+Dialogs whose content can be taller than the window (Agent settings, Color
+Themes, rename, Language Intelligence, previews, saved-file diff) put their
+fields in `FOLIO_DIALOG_BODY` from `ui_dialog.h`, a scrolling body, so the
+title and the Cancel / Save row stay on screen at any window size.
+
+| Agent settings, 1440x900 | Agent settings, 1024x640 |
+| --- | --- |
+| ![1440x900](screenshots/agent-settings-1440x900.svg) | ![1024x640](screenshots/agent-settings-1024x640.svg) |
+
 ## Not like the mockup (yet)
 
 - No window glow, rounded outer frame, desktop gradient or lit header
