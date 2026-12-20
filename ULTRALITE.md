@@ -47,3 +47,13 @@ closed. Pass an explicit PID to `scripts/memory-report.sh` and
 `scripts/memory-maps.sh` for recorded measurements.
 
 ARM UltraLite builds remain unverified.
+
+## 2.7 build flags
+
+Since 2.7 the Release flags from `CMakeLists.txt` (`-Os`, section GC, a
+stripped binary, LTO where supported; see [docs/MEMORY.md](docs/MEMORY.md))
+apply to UltraLite's Folio and CUI code too; the private static SDL keeps
+its own Release build. The CUI patch run by `scripts/patch-cui-lite.py`
+includes `cui_trim_frame_buffers()`. Measured on aarch64 Xvfb at 1440x900:
+16.37 MiB idle RSS and 16.48 MiB after opening and closing Extensions,
+against 16.73 / 16.77 MiB for main, with a 2.53 MiB binary (main 3.07 MiB).

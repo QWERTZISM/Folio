@@ -2,6 +2,11 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef __linux__
+#include <stdint.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 int ext_icon_scale(const unsigned char *src, int sw, int sh, unsigned char *dst, int size)
 {
@@ -154,4 +159,23 @@ int ext_open_vsx_url(const char *id, char *out, size_t cap)
             return -1;
     int w = snprintf(out, cap, "https://open-vsx.org/extension/%.*s/%s", (int)(dot - id), id, dot + 1);
     return w < 0 || (size_t)w >= cap ? -1 : 0;
+}
+
+void ext_release_zero(void *p, size_t n)
+{
+    if (!p || !n)
+        return;
+#if defined(__linux__) && defined(MADV_DONTNEED)
+    long ps = sysconf(_SC_PAGESIZE);
+    if (ps > 0 && n >= 2 * (size_t)ps) {
+        uintptr_t b = (uintptr_t)p, e = b + n, mask = (uintptr_t)ps - 1;
+        uintptr_t pb = (b + mask) & ~mask, pe = e & ~mask;
+        if (pe > pb && madvise((void *)pb, pe - pb, MADV_DONTNEED) == 0) {
+            memset(p, 0, pb - b);
+            memset((void *)pe, 0, e - pe);
+            return;
+        }
+    }
+#endif
+    memset(p, 0, n);
 }

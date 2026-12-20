@@ -21,4 +21,10 @@ size_t ext_readme_clean(char *text);
 /* Open VSX page for "publisher.name": https://open-vsx.org/extension/publisher/name.
  * Returns 0, or -1 when the id is malformed or out does not fit. */
 int ext_open_vsx_url(const char *id, char *out, size_t cap);
+
+/* Zero n bytes at p like memset.  On Linux the pages lying entirely inside
+ * the range are handed back to the kernel with MADV_DONTNEED (private
+ * anonymous memory, e.g. a static table, reads back as zeros), so a table
+ * a closed view filled stops counting towards RSS.  Elsewhere: memset. */
+void ext_release_zero(void *p, size_t n);
 #endif

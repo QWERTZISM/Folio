@@ -48,6 +48,16 @@ int main(void)
     assert(!strcmp(url, "https://open-vsx.org/extension/jdinhlife/gruvbox"));
     assert(ext_open_vsx_url("bad", url, sizeof url) < 0);
     assert(ext_open_vsx_url("a.b/../c", url, sizeof url) < 0);
+    /* ext_release_zero: zeroes the whole range, keeps its neighbours. */
+    static unsigned char block[3 * 65536 + 100];
+    memset(block, 0x5a, sizeof block);
+    ext_release_zero(block + 7, sizeof block - 14);
+    for (size_t i = 0; i < sizeof block; i++)
+        assert(block[i] == ((i < 7 || i >= sizeof block - 7) ? 0x5a : 0));
+    memset(block, 0x33, 64);
+    ext_release_zero(block + 1, 10); /* smaller than a page: plain memset */
+    assert(block[0] == 0x33 && block[1] == 0 && block[10] == 0 && block[11] == 0x33);
+    ext_release_zero(NULL, 10);
     puts("ext_meta ok");
     return 0;
 }

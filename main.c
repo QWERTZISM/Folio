@@ -2204,6 +2204,17 @@ unsigned char *cui__png_decode(const unsigned char *data,int len,int *w,int *h);
 void cui__png_free(unsigned char *px);
 typedef struct{char path[320];int size;cui_texture tex;bool failed;unsigned long used;}ExtIcon;
 static ExtIcon ext_icons[64];static unsigned long ext_icon_frame;static int ext_icon_budget;
+static bool ext_view_drawn,ext_view_resident;
+static void ext_release_view(void);
+/* cmake/patch-cui-editor.cmake adds this to CUI. Weak, so a CUI checkout
+ * built before that patch still links (the buffers then trim on CUI's own
+ * 600-frame schedule). */
+#if defined(__GNUC__) && !defined(_WIN32)
+#define FOLIO_CUI_TRIM 1
+void cui_trim_frame_buffers(cui_ctx *ui) __attribute__((weak));
+#else
+#define FOLIO_CUI_TRIM 0
+#endif
 static cui_texture ext_icon(cui_ctx *ui,const char *path,float points){
     if(!path||!path[0])return 0;
     float scale=cui_dpi_scale(ui);if(scale<1)scale=1;if(scale>2)scale=2;
@@ -2240,8 +2251,23 @@ static void ext_icons_end_frame(cui_ctx *ui){
         if(e->path[0]&&e->used!=ext_icon_frame){if(e->tex)cui_image_destroy(ui,e->tex);memset(e,0,sizeof *e);freed++;}
         else if(e->path[0])live++;
     }
-    /* the view was closed: hand the decoded icons' pages back to the OS */
+    /* The view was closed: drop its tables and job output, then hand the
+     * decoded icons' pages back to the OS. A running helper finishes first.
+     * CUI's draw list, node array, frame arena and glyph atlas grew for the
+     * view; ask CUI to size them by what the next frame draws (two more
+     * frames are drawn for that: the buffers trim in the first, the atlas
+     * in the second) and trim the heap after them, since an idle editor
+     * draws none. */
+    static int trim_frames;
+    if(trim_frames&&!--trim_frames)freed++;else if(trim_frames)cui_request_redraw(ui);
+    if(ext_view_resident&&!ext_view_drawn&&!ext_editor_open&&!ext_job.pid&&!ext_queue_n){
+        ext_release_view();freed++;
+#if FOLIO_CUI_TRIM
+        if(cui_trim_frame_buffers){cui_trim_frame_buffers(ui);trim_frames=2;cui_request_redraw(ui);}
+#endif
+    }
     if(freed&&!live)release_memory();
+    ext_view_drawn=false;
     ext_icon_frame++;ext_icon_budget=3;
 }
 static const char *ext_icon_for(const char *kinds){
@@ -2373,6 +2399,7 @@ static void ext_list_message(cui_ctx*ui,const char *text,bool spinner){
     }
 }
 static void extensions_sidebar(cui_ctx*ui){
+    ext_view_drawn=ext_view_resident=true;
     if(!ext_loaded){ext_loaded=true;ext_request("ls",NULL);}
     bool tiny=responsive_tiny();
     cui_column(ui,.width=CUI_FILL,.height=CUI_FILL,.bg=CUI_COLOR_SURFACE_MUTED,.pad=tiny?6:10,.gap=6){
@@ -2469,10 +2496,23 @@ static void ext_open_editor(const char *id,int tab){
     if(!id||!id[0])return;
     bool same=!strcasecmp(ext_selected,id)&&ext_editor_open;
     if(!same){ext_select(id);ext_doc_release();}
-    ext_editor_open=ext_editor_active=true;ext_editor_tab_index=tab;
+    ext_editor_open=ext_editor_active=ext_view_resident=true;ext_editor_tab_index=tab;
     if(strcasecmp(ext_market.id,id)){memset(&ext_market,0,sizeof ext_market);ext_copy(ext_market.id,sizeof ext_market.id,id);ext_request("market-details",id);}
 }
 static void ext_editor_close(void){ext_editor_open=ext_editor_active=false;ext_doc_release();}
+/* Nothing in the Extensions view or editor tab is needed once both are
+ * closed: the lists are re-read from folio-ext.py when the view opens
+ * again (an open search query runs again). Settings such as the section
+ * toggles and the selected extension stay. */
+static void ext_release_view(void){
+    ext_view_resident=false;
+    ext_result_n=ext_row_n=ext_popular_n=0;ext_loaded=false;ext_popular_requested=false;ext_searched=false;
+    if(ext_query[0]){ext_query_dirty=true;ext_query_edited=0;}
+    ext_release_zero(ext_results,sizeof ext_results);ext_release_zero(ext_rows,sizeof ext_rows);ext_release_zero(ext_popular,sizeof ext_popular);
+    ext_release_zero(&ext_detail,sizeof ext_detail);ext_release_zero(&ext_market,sizeof ext_market);
+    ext_job.len=0;ext_release_zero(ext_job.output,sizeof ext_job.output);
+    ext_doc_release();
+}
 static const char *ext_editor_title(void){
     if(ext_detail.loaded&&ext_detail.name[0])return ext_detail.name;
     if(ext_market.loaded&&ext_market.name[0])return ext_market.name;
