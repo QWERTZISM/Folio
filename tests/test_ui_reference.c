@@ -37,8 +37,10 @@ int main(void)
     /* Reference metrics at 1330x929 logical (contract §1). */
     assert(FOLIO_UI_HEADER_HEIGHT == 64);
     assert(FOLIO_UI_STATUS_HEIGHT == 41);
-    assert(FOLIO_UI_RAIL_WIDTH == 52);
-    assert(FOLIO_UI_RAIL_WIDTH_EXPANDED == 92); /* Violet labelled rail */
+    assert(FOLIO_UI_RAIL_WIDTH == 52); /* default icons-only rail, all widths */
+    assert(FOLIO_UI_RAIL_ITEM_HEIGHT == 48);
+    assert(FOLIO_UI_RAIL_LABELS_DEFAULT == 0); /* labels are opt-in */
+    assert(FOLIO_UI_RAIL_WIDTH_EXPANDED == 92); /* optional labelled rail */
     assert(FOLIO_UI_RAIL_ITEM_EXPANDED == 70);
     assert(FOLIO_UI_TAB_HEIGHT == 44); /* Violet tab strip */
     assert(FOLIO_UI_TAB_UNDERLINE == 2);

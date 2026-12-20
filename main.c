@@ -68,7 +68,7 @@ static void import_custom_language(const char *path);
 /* gpu_render: off by default. CPU rendering keeps the GL driver (Mesa,
  * LLVM, vendor blobs) out of the process, which is most of Folio's RAM. */
 static bool gpu_render=false;
-static bool show_open_editors=false, show_filter=false,advanced_mode=false,sidebar_right=false,rail_expanded=true,reduced_motion=false,density_compact=false;
+static bool show_open_editors=false, show_filter=false,advanced_mode=false,sidebar_right=false,rail_expanded=FOLIO_UI_RAIL_LABELS_DEFAULT,reduced_motion=false,density_compact=false;
 static AdvView *adv_views[MAX];
 static int indent=2;
 static Job job;
@@ -261,7 +261,9 @@ static void settings_load(void)
     minimap = values[7] != 0;
     advanced_mode = count > 8 && values[8] != 0;
     sidebar_right = count > 9 && values[9] != 0;
-    rail_expanded = count > 10 && values[10] != 0;
+    /* Rail labels are opt-in: a settings file without the key keeps the
+     * icons-only default (FOLIO_UI_RAIL_LABELS_DEFAULT). */
+    rail_expanded = count > 10 ? values[10] != 0 : FOLIO_UI_RAIL_LABELS_DEFAULT;
     reduced_motion = count > 11 && values[11] != 0;
     density_compact = count > 12 && values[12] != 0;
     gpu_render = count > 13 && values[13] != 0;
@@ -1484,10 +1486,11 @@ static void editors(cui_ctx*ui,int*line,int*col){if(split_open){cui_split(ui,res
 static void workbench(cui_ctx*ui,int*line,int*col){if(output_panel&&!perf_focus){cui_split(ui,"vertical",&vertical_split,.vertical=true,.min_first=responsive_short()?140:180,.min_second=responsive_short()?90:120){editors(ui,line,col);cui_split_next(ui);output(ui);}}else editors(ui,line,col);}
 typedef struct {const char *icon;const char *label;bool selected,focus;float *hover;bool *hot;} RailPaint;
 static void paint_rail(cui_ctx*ui,cui_rect r,void *user){RailPaint *p=user;float h=*p->hover;
- /* Violet rail: the active item sits in a rounded accent-tinted tile
-  * (TH_ACTIVE with a faint accent edge), icon above its label; hover is a
-  * quieter tile that clears on leave; keyboard focus adds an accent ring.
-  * Collapsed (narrow windows or the icons-only setting) keeps a 44px tile. */
+ /* Violet rail: icons only by default (52px at every width); the active
+  * item sits in a rounded accent-tinted 42px tile (TH_ACTIVE with a faint
+  * accent edge), hover is a quieter tile that clears on leave, keyboard
+  * focus adds an accent ring and the tooltip names the item. The optional
+  * Rail labels setting draws the icon above its label at 92px (>= 920px). */
  cui_rect tile=rail_labels()?(cui_rect){r.x+8,r.y+2,r.w-16,r.h-4}:(cui_rect){r.x+(r.w-42)/2,r.y+(r.h-42)/2,42,42};
  cui_corners rad=CUI_CORNERS(FOLIO_UI_RADIUS_PANEL+2);
  if(p->selected)cui_draw_rect_border(ui,tile,rad,CUI_RGB(theme.c[TH_ACTIVE]),CUI_RGB(theme_mix(theme.c[TH_ACTIVE],theme.c[TH_ACCENT],FOLIO_TINT_RAIL_TILE_BORDER)),1);

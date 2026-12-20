@@ -16,7 +16,7 @@
 
 <br>
 
-<img src="docs/screenshots/violet-editor.svg" alt="The Folio workbench with the Folio Violet design: labelled activity rail, Explorer, tabs, editor and the Ask Folio AI card" width="900">
+<img src="docs/screenshots/violet-editor.svg" alt="The Folio workbench with the Folio Violet design: icon activity rail, Explorer, tabs, editor and the Ask Folio AI card" width="900">
 
 </div>
 
@@ -81,7 +81,7 @@ low-end Linux machines, including ARM, as well as macOS on Apple Silicon.
 ## Screenshots
 
 The default design is **Folio Violet** (navy/indigo surfaces, violet accent,
-labelled activity rail). **Folio Slate**, the previous flat charcoal design,
+icon activity rail). **Folio Slate**, the previous flat charcoal design,
 is still a built-in theme. See [docs/UI-VIOLET-2.7.md](docs/UI-VIOLET-2.7.md).
 
 <table>

@@ -1,7 +1,7 @@
 # Folio 2.7 dev: Folio Violet workbench
 
 The owner's violet mockup (deep navy/indigo surfaces, one violet accent,
-labelled rail, Ask Folio AI card) becomes the default design. Folio Slate
+icon rail, Ask Folio AI card) becomes the default design. Folio Slate
 stays a built-in theme and can be picked in Settings > Appearance or
 View > Color themes.
 
@@ -29,7 +29,8 @@ PNGs whenever convenient.
   `FOLIO_ALPHA_*` amounts in `ui_tokens.h` (active tab 17%, command pill
   10%, AI card edge 40%, minimap viewport 18% alpha). Every theme gets the
   same chrome in its own accent.
-- **Geometry tokens** (`ui_tokens.h`): labelled rail 92 px / 70 px items,
+- **Geometry tokens** (`ui_tokens.h`): 52 px icon rail with 48 px items and
+  a 42 px selection tile (optional labelled rail 92 px / 70 px items),
   44 px tab strip with a 2 px underline, 340 px command pill (34 px high,
   10 px radius), 8 px tree-row pill radius, 30 px brand tile.
 
@@ -42,12 +43,15 @@ PNGs whenever convenient.
   account (Settings) and a panel toggle for the AI agent panel (replaces the
   AI Agent button). Below 1180 px menus are icon-only and the pill becomes
   a search button.
-- **Activity rail:** icon over label (Explorer, Search, Source Control,
-  Extensions, Run; Settings below a divider). The active item is a rounded
-  tile in the selection colour with a faint accent edge. Labels show by
-  default at >= 920 px; narrower windows, or the existing "labels" setting
-  turned off, use the 52 px icon rail. The AI agent toggle moved to the
-  header.
+- **Activity rail:** icons only, 52 px wide at every window width
+  (Explorer, Search, Source Control, Extensions, Run; Settings below a
+  divider). The active item is a rounded 42 px tile in the selection colour
+  with a faint accent edge; hovering an icon shows its name as a tooltip and
+  keyboard focus draws an accent ring. Text labels under the icons are off by
+  default: turn on Settings > Workbench > Rail labels for the 92 px labelled
+  rail (still icons only below 920 px). A settings file written before this
+  change without the key gets the icons-only default. The AI agent toggle
+  moved to the header.
 - **Explorer:** "Explorer" title with new file / new folder / more (Open
   workspace and Refresh moved into more); the workspace root row is a
   normal-weight heading with a folder icon; the selected row is a rounded

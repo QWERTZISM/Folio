@@ -9,7 +9,7 @@
  * constants were removed. */
 #define FOLIO_UI_HEADER_HEIGHT 64
 #define FOLIO_UI_STATUS_HEIGHT 41
-#define FOLIO_UI_RAIL_WIDTH_EXPANDED 92 /* Violet: labelled rail, default for new installs */
+#define FOLIO_UI_RAIL_WIDTH_EXPANDED 92 /* Violet: optional labelled rail (Settings > Workbench > Rail labels) */
 #define FOLIO_UI_RAIL_ITEM_EXPANDED 70
 #define FOLIO_UI_AI_WIDTH 485
 #define FOLIO_UI_AI_HEIGHT 119
@@ -28,6 +28,7 @@
 #define FOLIO_UI_RAIL_WIDTH 52
 #define FOLIO_UI_RAIL_ITEM_HEIGHT 48
 #define FOLIO_UI_RAIL_ICON_SIZE 24
+#define FOLIO_UI_RAIL_LABELS_DEFAULT 0 /* icons-only rail at every width; labels are opt-in */
 #define FOLIO_UI_SIDEBAR_MIN 240
 #define FOLIO_UI_SIDEBAR_MAX 420
 #define FOLIO_UI_STATUS_PAD 5 /* Phase 4: SM status buttons are ~30px, so pad 5 gives a 40-41px bar. */
