@@ -1,8 +1,18 @@
 cmake_minimum_required(VERSION 3.16)
-project(folio VERSION 2.6.1 LANGUAGES C)
+project(folio VERSION 2.7.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+
+# Folio ships as an optimised build: a plain `cmake -S . -B build` used to
+# configure with no build type, i.e. no optimisation at all. Debug and the
+# other build types are still chosen with -DCMAKE_BUILD_TYPE=...
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING
+      "Build type (Release, MinSizeRel, RelWithDebInfo, Debug)" FORCE)
+  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
+               Release MinSizeRel RelWithDebInfo Debug)
+endif()
 
 option(FOLIO_CORE_ONLY "Build the testable core without GUI" OFF)
 option(FOLIO_ULTRALITE "Private SDL2 CPU-only profile" OFF)
@@ -16,6 +26,12 @@ option(FOLIO_OFFLINE "Fail instead of downloading dependencies" OFF)
 option(FOLIO_COLLAB_HOST
        "Build optional collaboration helper and self-hostable relay" OFF)
 option(BUILD_TESTING "Build Folio tests" ON)
+option(FOLIO_LTO "Link-time optimisation in Release/MinSizeRel builds" ON)
+option(FOLIO_SIZE_OPT
+       "Release/MinSizeRel: drop unused sections and strip the binary" ON)
+set(FOLIO_OPT_LEVEL "s" CACHE STRING
+    "Release optimisation level: s (smallest RSS, default), 2 or 3 (CMake's default)")
+set_property(CACHE FOLIO_OPT_LEVEL PROPERTY STRINGS s 2 3)
 
 set(FOLIO_CUI_DIR "" CACHE PATH "Local checkout of CUI v1.5.0")
 set(CUI_PLATFORM "sdl2" CACHE STRING "CUI window backend")
@@ -36,6 +52,45 @@ if(WIN32)
   # MinGW-w64 (MSYS2 UCRT64): POSIX shims force-included into every file.
   # Applied to Folio's own targets in folio_target_defaults().
   set(FOLIO_WIN_COMPAT ${CMAKE_CURRENT_SOURCE_DIR}/compat/win)
+endif()
+
+# Release builds (memory profile in docs/MEMORY.md). Applied with directory
+# scope before CUI is added, so the bundled CUI gets the same flags.
+#  - -Os instead of CMake's -O3 (FOLIO_OPT_LEVEL): resident code pages are
+#    part of idle RSS. Measured at 1440x900: -Os 16.3 MiB idle RSS and a
+#    1.0 MiB binary, -O2 16.4 MiB / 1.2 MiB, -O3 16.7 MiB / 1.5 MiB; -Os
+#    costs ~8% more CPU while scrolling continuously, nothing at idle.
+#  - -ffunction-sections/-fdata-sections + --gc-sections (ELF) or
+#    -dead_strip (macOS) drop unreferenced code and data.
+#  - -s strips the symbol table from the shipped binary (ELF/PE).
+#  - LTO where CheckIPOSupported confirms it; not with sanitizers or
+#    fuzzers, and not yet on Windows (MinGW).
+# Debug and RelWithDebInfo are left untouched.
+set(FOLIO_OPT_CONFIGS "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>")
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND FOLIO_OPT_LEVEL MATCHES "^[s23]$")
+  string(REGEX REPLACE "-O[0-3s]" "-O${FOLIO_OPT_LEVEL}"
+         CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
+endif()
+if(FOLIO_SIZE_OPT AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options("$<${FOLIO_OPT_CONFIGS}:-ffunction-sections;-fdata-sections>")
+  if(APPLE)
+    add_link_options("$<${FOLIO_OPT_CONFIGS}:LINKER:-dead_strip>")
+  elseif(WIN32)
+    # MinGW: strip only; section GC and LTO stay off until Windows CI covers them.
+    add_link_options("$<${FOLIO_OPT_CONFIGS}:-s>")
+  else()
+    add_link_options("$<${FOLIO_OPT_CONFIGS}:LINKER:--gc-sections;-s>")
+  endif()
+endif()
+if(FOLIO_LTO AND NOT WIN32 AND NOT FOLIO_SANITIZERS AND NOT FOLIO_FUZZERS)
+  include(CheckIPOSupported)
+  check_ipo_supported(RESULT FOLIO_IPO_SUPPORTED OUTPUT FOLIO_IPO_ERROR LANGUAGES C)
+  if(FOLIO_IPO_SUPPORTED)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL ON)
+  else()
+    message(STATUS "Folio: LTO not supported by this toolchain (${FOLIO_IPO_ERROR})")
+  endif()
 endif()
 
 find_package(Threads REQUIRED)
@@ -89,6 +144,7 @@ set(FOLIO_CORE_SOURCES
   collab_wire.c
   collab_client.c
   agent.c
+  ext_meta.c
 )
 if(WIN32)
   list(REMOVE_ITEM FOLIO_CORE_SOURCES explorer_fs.c)
@@ -218,9 +274,14 @@ if(NOT FOLIO_CORE_ONLY)
       # v1.5.0, pinned to the exact commit verified for Folio 2.5.3+.
       GIT_TAG f9597a30d3bba4f7ef3e0f918e31c28bdcd4d2a3
       GIT_SHALLOW TRUE
-      # Low-memory default: 512 px minimum glyph atlas (see ULTRALITE.md).
+      # Low-memory default: 512 px minimum glyph atlas (see ULTRALITE.md),
+      # plus the Folio Violet editor gutter / viewport patch
+      # (cmake/patch-cui-editor.cmake, docs/UI-VIOLET-2.7.md).
+      # FOLIO_CUI_PATCH_REV changes the command when a patch is added, so
+      # existing build trees re-run the (idempotent) patch step.
       PATCH_COMMAND ${CMAKE_COMMAND} -DCUI_SRC=<SOURCE_DIR>
-                    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-cui-atlas.cmake
+                    -DFOLIO_CUI_PATCH_REV=4
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-cui.cmake
     )
     FetchContent_MakeAvailable(cui)
   endif()
@@ -282,6 +343,7 @@ if(BUILD_TESTING)
     folio_add_test(folio-semantic-test test_semantic.c semantic_tokens)
     folio_add_test(folio-graph-test test_graph.c git_graph)
     folio_add_test(folio-result-tag-test tests/test_result_tag.c result_tag)
+    folio_add_test(folio-ext-meta-test tests/test_ext_meta.c extension_view_helpers)
     return()
   endif()
   folio_add_test(folio-core-test test_core.c core)
@@ -303,6 +365,7 @@ if(BUILD_TESTING)
                  helper_protocol)
   folio_add_test(folio-collab-test tests/test_collab.c collaboration)
   folio_add_test(folio-agent-test tests/test_agent.c agent_core)
+  folio_add_test(folio-ext-meta-test tests/test_ext_meta.c extension_view_helpers)
   folio_add_test(folio-fuzz-smoke-test tests/test_fuzz_smoke.c fuzz_smoke)
   folio_add_test(folio-accessibility-test tests/test_accessibility.c
                  accessibility_contrast)

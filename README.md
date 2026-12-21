@@ -16,7 +16,7 @@
 
 <br>
 
-<img src="docs/screenshots/slate-editor.png" alt="The Folio workbench with the Slate design" width="900">
+<img src="docs/screenshots/violet-editor.svg" alt="The Folio workbench with the Folio Violet design: icon activity rail, Explorer, tabs, editor and the Ask Folio AI card" width="900">
 
 </div>
 
@@ -80,6 +80,17 @@ low-end Linux machines, including ARM, as well as macOS on Apple Silicon.
 
 ## Screenshots
 
+The default design is **Folio Violet** (navy/indigo surfaces, violet accent,
+icon activity rail). **Folio Slate**, the previous flat charcoal design,
+is still a built-in theme. See [docs/UI-VIOLET-2.7.md](docs/UI-VIOLET-2.7.md).
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/screenshots/violet-source-control.svg" alt="Source Control in Folio Violet"><br><sub>Source Control in Folio Violet</sub></td>
+    <td align="center" width="50%"><img src="docs/screenshots/slate-editor.png" alt="The Folio Slate theme"><br><sub>Folio Slate as shipped in 2.6.1 (its colours remain a built-in theme)</sub></td>
+  </tr>
+</table>
+
 <table>
   <tr>
     <td align="center" width="33%"><img src="docs/screenshots/settings-appearance.png" alt="Settings: Appearance"><br><sub>Settings and theme previews</sub></td>
@@ -114,9 +125,9 @@ libraries** at runtime: SDL2, json-c, SQLite 3, libarchive, libvterm,
 libwebsockets and libsodium. Folio Agent additionally needs `curl`.
 
 ```sh
-sha256sum -c folio-2.6.1-linux-x86_64.tar.gz.sha256
-tar -xzf folio-2.6.1-linux-x86_64.tar.gz
-./folio-2.6.1-linux-x86_64/usr/bin/folio
+sha256sum -c folio-2.7.0-linux-x86_64.tar.gz.sha256
+tar -xzf folio-2.7.0-linux-x86_64.tar.gz
+./folio-2.7.0-linux-x86_64/usr/bin/folio
 ```
 
 The archive is a staged install with a `/usr` layout (`usr/bin`,
@@ -128,9 +139,9 @@ The macOS archive bundles its libraries next to the binary and is ad-hoc
 signed. On first launch, right-click the binary and choose **Open**.
 
 ```sh
-shasum -a 256 -c folio-2.6.1-macos-arm64.tar.gz.sha256
-tar -xzf folio-2.6.1-macos-arm64.tar.gz
-./folio-2.6.1-macos-arm64/bin/folio
+shasum -a 256 -c folio-2.7.0-macos-arm64.tar.gz.sha256
+tar -xzf folio-2.7.0-macos-arm64.tar.gz
+./folio-2.7.0-macos-arm64/bin/folio
 ```
 
 ## Build from source

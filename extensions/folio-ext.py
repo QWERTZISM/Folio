@@ -2,6 +2,7 @@
 """Optional VSIX manager; no runtime starts unless explicitly requested."""
 
 import argparse
+import concurrent.futures
 import ctypes
 import errno
 import hashlib
@@ -22,6 +23,13 @@ BASE = (
     / "folio"
     / "extensions"
 )
+CACHE = (
+    pathlib.Path(os.environ.get("XDG_CACHE_HOME", pathlib.Path.home() / ".cache"))
+    / "folio"
+    / "extensions"
+)
+ICON_LIMIT = 768 * 1024
+TEXT_LIMIT = 512 * 1024
 LIMIT = 128 * 1024 * 1024
 JSON_LIMIT = 2 * 1024 * 1024
 MANIFEST_LIMIT = 1024 * 1024
@@ -515,7 +523,7 @@ def clean(value, limit=200):
 
 
 def record(tag, *fields):
-    print(tag + "\t" + "\t".join(clean(f) for f in fields))
+    print(tag + "\t" + "\t".join(clean(f, 400) for f in fields))
 
 
 def read_jsonc(path):
@@ -558,16 +566,83 @@ def display_name(manifest, fallback):
     return name if not str(name).startswith("%") else fallback
 
 
-def search_records(query):
-    if len(query) > 256:
-        raise ValueError("search query too long")
-    url = "https://open-vsx.org/api/-/search?" + urllib.parse.urlencode(
-        {"query": query, "size": 30}
-    )
+def cache_name(extension_id, version, suffix):
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "-", extension_id.lower() + "-" + str(version))
+    return CACHE / (safe[:150] + suffix)
+
+
+def fetch_cached(url, path, limit, image=False):
+    """Download one Open VSX file (icon, README, CHANGELOG) into the cache.
+
+    Returns the cached path, or "" when there is none or it is not usable.
+    Images must be PNG or JPEG (what Folio can decode); anything larger
+    than the limit is dropped.  Failures are not errors: the UI falls back
+    to a placeholder or the description."""
+    if not url:
+        return ""
+    if path.is_file():
+        return str(path)
+    try:
+        CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open_validated(url, 10, DOWNLOAD_HOSTS) as response:
+            data = response.read(limit + 1)
+    except (OSError, ValueError):
+        return ""
+    if len(data) > limit or not data:
+        return ""
+    if image and not (data.startswith(b"\x89PNG\r\n\x1a\n") or data.startswith(b"\xff\xd8\xff")):
+        return ""
+    tmp = path.with_name(path.name + ".part%d" % os.getpid())
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+    return str(path)
+
+
+def prune_cache(keep=400):
+    """Bound the icon/README cache: drop the oldest files past `keep`."""
+    try:
+        files = sorted((f for f in CACHE.iterdir() if f.is_file()),
+                       key=lambda f: f.stat().st_mtime)
+    except OSError:
+        return
+    for stale in files[:-keep] if len(files) > keep else []:
+        try:
+            stale.unlink()
+        except OSError:
+            pass
+
+
+def iso_day(value):
+    match = re.search(r"\d{4}-\d{2}-\d{2}", str(value or ""))
+    return match.group(0) if match else ""
+
+
+def market_records(params):
+    """Search Open VSX and print one R record per extension.
+
+    Fields: id, version, name, description, downloads, installed,
+    publisher, rating, icon path, last updated.  Icons are fetched in
+    parallel into the cache before the records are printed."""
+    url = "https://open-vsx.org/api/-/search?" + urllib.parse.urlencode(params)
     value = read_json_url(url)
-    found = 0
-    for extension in value.get("extensions", []):
+    extensions = [e for e in value.get("extensions", []) if isinstance(e, dict)]
+
+    def icon_of(extension):
         ext_id = extension.get("namespace", "") + "." + extension.get("name", "")
+        return fetch_cached(
+            (extension.get("files") or {}).get("icon"),
+            cache_name(ext_id, extension.get("version", ""), ".icon"),
+            ICON_LIMIT,
+            image=True,
+        )
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        icons = list(pool.map(icon_of, extensions))
+    prune_cache()
+    found = 0
+    for extension, icon in zip(extensions, icons):
+        ext_id = extension.get("namespace", "") + "." + extension.get("name", "")
+        rating = extension.get("averageRating")
         record(
             "R",
             ext_id,
@@ -576,10 +651,103 @@ def search_records(query):
             extension.get("description", ""),
             extension.get("downloadCount", 0),
             "installed" if (BASE / ext_id.lower()).is_dir() else "",
+            extension.get("namespaceDisplayName") or extension.get("namespace", ""),
+            "%.1f" % rating if isinstance(rating, (int, float)) and rating > 0 else "",
+            icon,
+            iso_day(extension.get("timestamp")),
         )
         found += 1
-    if not found:
+    return found
+
+
+def search_records(query):
+    if len(query) > 256:
+        raise ValueError("search query too long")
+    params = {"size": 30}
+    category = re.match(r'\s*@category:"?([^"]+)"?\s*(.*)$', query)
+    if category:
+        params["category"] = category.group(1).strip()
+        query = category.group(2)
+    if query.strip():
+        params["query"] = query.strip()
+    else:
+        params.update({"sortBy": "downloadCount", "sortOrder": "desc"})
+    if not market_records(params):
         print("No extensions match", repr(query))
+
+
+def popular_records():
+    market_records({"size": 20, "sortBy": "downloadCount", "sortOrder": "desc"})
+
+
+def market_details(extension_id):
+    """Marketplace view of one extension (also when it is not installed).
+
+    M: id, version, name, description, publisher, downloads, rating,
+       reviews, last updated, license, categories, repository
+    F: icon / readme / changelog paths in the cache"""
+    namespace, name = ident(extension_id).split(".", 1)
+    metadata = read_json_url(
+        "https://open-vsx.org/api/"
+        + urllib.parse.quote(namespace, safe="")
+        + "/"
+        + urllib.parse.quote(name, safe="")
+        + "/latest"
+    )
+    ext_id = metadata.get("namespace", namespace) + "." + metadata.get("name", name)
+    rating = metadata.get("averageRating")
+    record(
+        "M",
+        ext_id,
+        metadata.get("version", ""),
+        metadata.get("displayName") or metadata.get("name", ""),
+        metadata.get("description", ""),
+        metadata.get("namespaceDisplayName") or metadata.get("namespace", ""),
+        metadata.get("downloadCount", 0),
+        "%.1f" % rating if isinstance(rating, (int, float)) and rating > 0 else "",
+        metadata.get("reviewCount", 0) or "",
+        iso_day(metadata.get("timestamp")),
+        metadata.get("license", ""),
+        ", ".join(c for c in metadata.get("categories", []) if isinstance(c, str)),
+        metadata.get("repository", "") or metadata.get("homepage", ""),
+    )
+    files = metadata.get("files") or {}
+    version = metadata.get("version", "")
+    record("F", "icon", fetch_cached(files.get("icon"), cache_name(ext_id, version, ".icon"), ICON_LIMIT, image=True))
+    record("F", "readme", fetch_cached(files.get("readme"), cache_name(ext_id, version, ".readme.md"), TEXT_LIMIT))
+    record("F", "changelog", fetch_cached(files.get("changelog"), cache_name(ext_id, version, ".changelog.md"), TEXT_LIMIT))
+
+
+def local_file(directory, names):
+    """A top-level file of an installed extension, matched case-insensitively."""
+    try:
+        children = {child.name.lower(): child for child in directory.iterdir() if child.is_file()}
+    except OSError:
+        return ""
+    for name in names:
+        child = children.get(name)
+        if child is not None:
+            try:
+                return str(entry(directory, child.name))
+            except ValueError:
+                return ""
+    return ""
+
+
+def local_icon(directory, manifest):
+    icon = manifest.get("icon")
+    if not isinstance(icon, str) or not icon.lower().endswith((".png", ".jpg", ".jpeg")):
+        return ""
+    try:
+        path = entry(directory, icon)
+    except ValueError:
+        return ""
+    return str(path) if path.stat().st_size <= ICON_LIMIT else ""
+
+
+def categories_of(manifest):
+    values = manifest.get("categories") or []
+    return ", ".join(v for v in values if isinstance(v, str))
 
 
 def list_records():
@@ -606,6 +774,8 @@ def list_records():
                 display_name(manifest, manifest.get("name", directory.name)),
                 manifest.get("description", ""),
                 ", ".join(kinds) or ("JS" if manifest.get("main") else "Declarative"),
+                manifest.get("publisher", ""),
+                local_icon(directory, manifest),
             )
 
 
@@ -621,6 +791,10 @@ def inspect_records(extension_id):
         manifest.get("publisher", ""),
         "Node.js (partial API)" if manifest.get("main") else "Declarative",
         manifest.get("license", ""),
+        local_icon(directory, manifest),
+        categories_of(manifest),
+        local_file(directory, ("readme.md", "readme.markdown", "readme.txt", "readme")),
+        local_file(directory, ("changelog.md", "changelog.markdown", "changelog.txt", "changelog")),
     )
     for index, entry_value in enumerate(contributes.get("themes", [])[:16]):
         record("T", index, entry_value.get("label") or entry_value.get("id") or
@@ -663,7 +837,9 @@ def main():
         sub.add_parser(command).add_argument(argument)
     sub.add_parser("list")
     sub.add_parser("ls")
-    for command, argument in [("records-search", "query"), ("details", "id")]:
+    sub.add_parser("records-popular")
+    for command, argument in [("records-search", "query"), ("details", "id"),
+                              ("market-details", "id")]:
         sub.add_parser(command).add_argument(argument)
     languages_parser = sub.add_parser("languages")
     languages_parser.add_argument("id")
@@ -704,8 +880,12 @@ def main():
         list_records()
     elif args.cmd == "records-search":
         search_records(args.query)
+    elif args.cmd == "records-popular":
+        popular_records()
     elif args.cmd == "details":
         inspect_records(args.id)
+    elif args.cmd == "market-details":
+        market_details(args.id)
     elif args.cmd == "languages":
         languages(args.id, args.output_dir, args.known)
     elif args.cmd == "theme":

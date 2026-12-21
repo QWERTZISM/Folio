@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "agent_ui.h"
 #include "ui_tokens.h"
+#include "ui_dialog.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -296,64 +297,69 @@ void agent_ui_settings(cui_ctx *ui, Agent *a, bool *open)
     static AgentConfig draft;
     static bool was_open;
     static double max_tokens;
-    static char status[160];
+    static char status[200];
     if (*open && !was_open) {
         draft = a->config;
         max_tokens = draft.max_tokens;
         status[0] = 0;
     }
     was_open = *open;
+    /* The form scrolls inside the dialog (FOLIO_DIALOG_BODY) and the footer
+     * stays pinned below it, so Save is reachable at any window height.
+     * Enter in a one-line field saves; Esc cancels (CUI closes the dialog;
+     * the first Esc only leaves a focused field). */
     cui_dialog(ui, "Agent settings", open, .width = 560,
                .description = "Use any OpenAI-compatible endpoint or Anthropic. The key is stored in ~/.config/folio/agent.json (mode 0600); leave it empty to use OPENAI_API_KEY or ANTHROPIC_API_KEY.") {
-        cui_text(ui, "Presets", .size = 12, .font = CUI_FONT_MEDIUM);
-        cui_row(ui, .gap = 6, .wrap = true) {
-            for (size_t i = 0; i < sizeof presets / sizeof *presets; i++) {
-                cui_push_id_int(ui, (int)i);
-                if (cui_button(ui, presets[i].label, .size = CUI_SIZE_SM, .variant = CUI_BUTTON_OUTLINE)) {
-                    if (draft.provider != presets[i].provider)
-                        draft.api_key[0] = 0;
-                    draft.provider = presets[i].provider;
-                    snprintf(draft.base_url, sizeof draft.base_url, "%s", presets[i].base_url);
-                    snprintf(draft.model, sizeof draft.model, "%s", presets[i].model);
+        bool submit = false;
+        FOLIO_DIALOG_BODY(ui, "agent-settings-body") {
+            cui_text(ui, "Presets", .size = 12, .font = CUI_FONT_MEDIUM);
+            cui_row(ui, .gap = 6, .wrap = true) {
+                for (size_t i = 0; i < sizeof presets / sizeof *presets; i++) {
+                    cui_push_id_int(ui, (int)i);
+                    if (cui_button(ui, presets[i].label, .size = CUI_SIZE_SM, .variant = CUI_BUTTON_OUTLINE)) {
+                        if (draft.provider != presets[i].provider)
+                            draft.api_key[0] = 0;
+                        draft.provider = presets[i].provider;
+                        snprintf(draft.base_url, sizeof draft.base_url, "%s", presets[i].base_url);
+                        snprintf(draft.model, sizeof draft.model, "%s", presets[i].model);
+                    }
+                    cui_pop_id(ui);
                 }
-                cui_pop_id(ui);
             }
+            static const char *providers[] = {"OpenAI-compatible", "Anthropic"};
+            int provider = (int)draft.provider;
+            if (cui_select(ui, "agent-provider", providers, 2, &provider, .label = "API format"))
+                draft.provider = (AgentProvider)provider;
+            submit |= (cui_input(ui, "agent-base", draft.base_url, sizeof draft.base_url, .label = "Base URL (endpoint)",
+                                 .placeholder = draft.provider == AGENT_PROVIDER_ANTHROPIC ? "https://api.anthropic.com"
+                                                                                          : "https://api.openai.com/v1",
+                                 .hint = draft.provider == AGENT_PROVIDER_ANTHROPIC ? "Folio adds /v1/messages"
+                                                                                   : "Folio adds /chat/completions") & CUI_SUBMITTED) != 0;
+            submit |= (cui_input(ui, "agent-model", draft.model, sizeof draft.model, .label = "Model") & CUI_SUBMITTED) != 0;
+            submit |= (cui_input(ui, "agent-key", draft.api_key, sizeof draft.api_key, .label = "API key", .password = true,
+                                 .placeholder = draft.provider == AGENT_PROVIDER_ANTHROPIC ? "sk-ant-... (or ANTHROPIC_API_KEY)"
+                                                                                          : "sk-... (or OPENAI_API_KEY; empty is fine for local servers)") &
+                       CUI_SUBMITTED) != 0;
+            cui_number(ui, "agent-max", &max_tokens, 256, 200000, .label = "Max output tokens", .step = 1024);
+            cui_textarea(ui, "agent-instructions", draft.custom_instructions, sizeof draft.custom_instructions,
+                         .label = "Custom instructions", .placeholder = "e.g. Use C99, keep functions small, run ctest after edits",
+                         .height = 80);
         }
-        static const char *providers[] = {"OpenAI-compatible", "Anthropic"};
-        int provider = (int)draft.provider;
-        if (cui_select(ui, "agent-provider", providers, 2, &provider, .label = "API format"))
-            draft.provider = (AgentProvider)provider;
-        cui_input(ui, "agent-base", draft.base_url, sizeof draft.base_url, .label = "Base URL",
-                  .placeholder = draft.provider == AGENT_PROVIDER_ANTHROPIC ? "https://api.anthropic.com"
-                                                                           : "https://api.openai.com/v1");
-        cui_input(ui, "agent-model", draft.model, sizeof draft.model, .label = "Model");
-        cui_input(ui, "agent-key", draft.api_key, sizeof draft.api_key, .label = "API key", .password = true,
-                  .placeholder = draft.provider == AGENT_PROVIDER_ANTHROPIC ? "sk-ant-... (or ANTHROPIC_API_KEY)"
-                                                                           : "sk-... (or OPENAI_API_KEY; empty is fine for local servers)");
-        cui_number(ui, "agent-max", &max_tokens, 256, 200000, .label = "Max output tokens", .step = 1024);
-        cui_textarea(ui, "agent-instructions", draft.custom_instructions, sizeof draft.custom_instructions,
-                     .label = "Custom instructions", .placeholder = "e.g. Use C99, keep functions small, run ctest after edits",
-                     .height = 80);
         if (status[0])
             cui_text(ui, status, .size = 12, .color = CUI_TOKEN_COLOR(CUI_TOKEN_DANGER));
         cui_dialog_footer(ui) {
-            if (cui_button(ui, "Cancel", .icon = CUI_ICON_X))
+            if (cui_button(ui, "Cancel", .icon = CUI_ICON_X, .tooltip = "Discard changes (Esc)"))
                 *open = false;
-            if (cui_button(ui, "Save", .icon = CUI_ICON_CHECK, .variant = CUI_BUTTON_PRIMARY)) {
-                char url[700];
-                draft.max_tokens = (int)max_tokens;
-                if (!draft.model[0])
-                    snprintf(status, sizeof status, "Model is required.");
-                else if (agent_request_url(&draft, url, sizeof url))
-                    snprintf(status, sizeof status, "Base URL must start with https:// or http://.");
-                else {
-                    a->config = draft;
-                    if (a->config_path[0] && agent_config_save(&a->config, a->config_path))
-                        snprintf(status, sizeof status, "Saved for this session, but could not write the config file.");
-                    else
-                        *open = false;
-                }
-            }
+            if (cui_button(ui, "Save", .icon = CUI_ICON_CHECK, .variant = CUI_BUTTON_PRIMARY, .tooltip = "Save (Enter)"))
+                submit = true;
+        }
+        if (submit && *open) {
+            draft.max_tokens = (int)max_tokens;
+            int rc = agent_config_apply(a, &draft, status, sizeof status);
+            if (rc == 0)
+                *open = false;
+            else if (rc > 0)
+                draft = a->config; /* applied for this session; keep the message visible */
         }
     }
 }
