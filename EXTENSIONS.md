@@ -5,7 +5,7 @@ From source: `python3 extensions/folio-ext.py list`. Installed package: `python3
 
 Team workflow: shared Git remote, fetch, fast-forward-only pull and push; no live simultaneous co-editing, shared cursors or relay. Configure remote and credentials with Git before use. Save work before pulling. No automatic merge.
 
-## Extensions view (2.7 dev)
+## Extensions view (2.7)
 
 The Extensions activity opens a VS Code-style side bar view instead of the old full-page screen.
 

@@ -1,4 +1,4 @@
-# Folio 2.7 dev: Folio Violet workbench
+# Folio 2.7: Folio Violet workbench
 
 The owner's violet mockup (deep navy/indigo surfaces, one violet accent,
 icon rail, Ask Folio AI card) becomes the default design. Folio Slate

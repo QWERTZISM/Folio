@@ -125,9 +125,9 @@ libraries** at runtime: SDL2, json-c, SQLite 3, libarchive, libvterm,
 libwebsockets and libsodium. Folio Agent additionally needs `curl`.
 
 ```sh
-sha256sum -c folio-2.6.1-linux-x86_64.tar.gz.sha256
-tar -xzf folio-2.6.1-linux-x86_64.tar.gz
-./folio-2.6.1-linux-x86_64/usr/bin/folio
+sha256sum -c folio-2.7.0-linux-x86_64.tar.gz.sha256
+tar -xzf folio-2.7.0-linux-x86_64.tar.gz
+./folio-2.7.0-linux-x86_64/usr/bin/folio
 ```
 
 The archive is a staged install with a `/usr` layout (`usr/bin`,
@@ -139,9 +139,9 @@ The macOS archive bundles its libraries next to the binary and is ad-hoc
 signed. On first launch, right-click the binary and choose **Open**.
 
 ```sh
-shasum -a 256 -c folio-2.6.1-macos-arm64.tar.gz.sha256
-tar -xzf folio-2.6.1-macos-arm64.tar.gz
-./folio-2.6.1-macos-arm64/bin/folio
+shasum -a 256 -c folio-2.7.0-macos-arm64.tar.gz.sha256
+tar -xzf folio-2.7.0-macos-arm64.tar.gz
+./folio-2.7.0-macos-arm64/bin/folio
 ```
 
 ## Build from source
